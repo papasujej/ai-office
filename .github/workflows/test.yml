@@ -16,13 +16,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   film:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }}, ${{ matrix.film }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+        film: [automatic, approvals]   # each on its own clean machine, at the same time
     defaults:
       run:
         shell: bash
@@ -157,7 +158,7 @@ jobs:
 
       # ---- tests ----
       - name: Light tests
-        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.film == 'approvals' && steps.again.outcome == 'success' }}
         timeout-minutes: 40
         working-directory: ${{ env.APP }}/studio
         env:
@@ -173,7 +174,7 @@ jobs:
           done
           [ -z "$bad" ] || { echo "Failed:$bad"; exit 1; }
       - name: One film in automatic mode, drawn in software
-        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.film == 'automatic' && steps.again.outcome == 'success' }}
         timeout-minutes: 140
         working-directory: ${{ env.APP }}/studio
         env:
@@ -184,7 +185,7 @@ jobs:
           AI_OFFICE_TEST_KEEP: '1'
         run: '"$PY" -B -m tests.auto render 2>&1 | tee "$OUT/tests-auto-render.log"'
       - name: One film with approvals and changes, drawn in software
-        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.film == 'approvals' && steps.again.outcome == 'success' }}
         timeout-minutes: 140
         working-directory: ${{ env.APP }}/studio
         env:
@@ -196,7 +197,7 @@ jobs:
         run: '"$PY" -B -m tests.flow 2>&1 | tee "$OUT/tests-flow.log"'
       - name: Do the voices work in a folder with other letters? (Windows, for information)
         # A Windows user name such as José puts such letters in the path. The setup warns about it.
-        if: ${{ !cancelled() && runner.os == 'Windows' && steps.again.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.film == 'automatic' && steps.again.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         timeout-minutes: 15
@@ -230,7 +231,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: ${{ matrix.os }}
+          name: ${{ matrix.os }}-${{ matrix.film }}
           path: ${{ env.OUT }}
           if-no-files-found: warn
           retention-days: 14
