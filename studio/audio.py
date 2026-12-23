@@ -32,13 +32,33 @@ def decode(path, rate=16000):
 
 # ---- narration -----------------------------------------------------------------
 
+def speech_data():
+    """Where eSpeak finds its data. On Windows it opens files the old way, so a folder like C:\\Users\\José needs another spelling.
+    None leaves everything as it is: always on the Mac, and on Windows when the path is plain."""
+    if not host.WIN:
+        return None
+    import espeakng_loader
+    from importlib.metadata import version
+    from kokoro_onnx.config import EspeakConfig
+    here = Path(espeakng_loader.get_data_path())
+    if host.narrow(here) == str(here):
+        return None
+    # a short Windows name does not help here: phonemizer turns it back into the long one
+    safe = host.shared(here, "espeak-ng-data-" + version("espeakng-loader"))
+    if not safe:
+        from team.core import Blocked
+        raise Blocked("The voices cannot be used from this folder, because its path has letters they cannot read.",
+                      "Move the AI Office folder to a short place such as C:\\AI Office, run “" + host.SETUP + "” again and press Retry.")
+    return EspeakConfig(data_path=safe)
+
+
 class Voice:
     """Kokoro, loaded once per stage run."""
 
     def __init__(self):
         from kokoro_onnx import Kokoro
         m = MODELS
-        self.tts = Kokoro(str(Path(m["kokoro"])), str(Path(m["kokoro_voices"])))
+        self.tts = Kokoro(str(Path(m["kokoro"])), str(Path(m["kokoro_voices"])), espeak_config=speech_data())
         self.model = Path(m["kokoro"]).name
 
     def voices(self):
@@ -65,7 +85,11 @@ class Ears:
 
     def __init__(self):
         from faster_whisper import WhisperModel
-        self.model = WhisperModel(str(Path(MODELS["whisper"])), device="cpu", compute_type="int8")
+        home = Path(MODELS["whisper"])
+        safe = host.narrow(home)
+        # without a plain path the model is read here and handed over from memory
+        files = {} if safe else {"files": {f.name: f.read_bytes() for f in home.iterdir() if f.suffix != ".part" and f.is_file()}}
+        self.model = WhisperModel(safe or str(home), device="cpu", compute_type="int8", **files)
 
     def words(self, path, prompt=None):
         audio = decode(path)

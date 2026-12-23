@@ -23,12 +23,18 @@ class Cancelled(Exception):pass
 def keyof(obj):return hashlib.sha256(json.dumps(obj,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 def digest(path):
     with host.again(lambda:open(path,'rb')) as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def read(path):return json.loads(host.again(lambda:Path(path).read_text(encoding='utf-8')))
+_io=threading.Lock()   # Windows cannot replace a file while somebody reads it, so inside this program reads and saves take turns
+def read(path):
+    def take():
+        with _io:return Path(path).read_text(encoding='utf-8')
+    return json.loads(host.again(take))
 def atomic(path,obj):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_name(f'.{path.name}.{secrets.token_hex(4)}.tmp')
     tmp.write_text(obj if isinstance(obj,str) else json.dumps(obj,indent=1,ensure_ascii=False),encoding='utf-8',newline='\n')
-    try:host.replace(tmp,path)
+    def put():
+        with _io:os.replace(tmp,path)
+    try:host.again(put)
     except OSError:host.drop(tmp);raise
 def command(args):
     """A tool may be given by its bare name. It is looked up now, so one installed a moment ago is found."""

@@ -102,6 +102,23 @@ with swap(host,WIN=True),swap(ctypes,WinDLL=never):
     with host.awake():calls.append('work')
 ok('Acted out: the work goes on if that is refused',calls[-1]=='work')
 
+import audio
+def short(answer):
+    def ask(p,b,n):b.value=answer;return len(answer)
+    return lambda *a,**k:SimpleNamespace(GetShortPathNameW=ask)
+odd='C:\\Users\\José\\AI Office\\data';keep={k:os.environ.get(k) for k in('ProgramData','PUBLIC')};src=d/'José'/'espeak-ng-data';src.mkdir(parents=True);(src/'phontab').write_text('x',encoding='utf-8')
+if not host.WIN:ok('On the Mac paths and voices stay as they are',host.narrow('/Users/José/x')=='/Users/José/x' and audio.speech_data() is None)
+with swap(host,WIN=True):
+    ok('Acted out: a plain path is used as it is',host.narrow('C:\\AI Office')=='C:\\AI Office')
+    with swap(ctypes,WinDLL=short('C:\\Users\\JOS~1\\AIOFFI~1\\data')):ok('Acted out: a path with an accent gets its short name',host.narrow(odd)=='C:\\Users\\JOS~1\\AIOFFI~1\\data')
+    import espeakng_loader
+    with swap(ctypes,WinDLL=short(odd)):
+        os.environ.update(ProgramData=str(d/'program data'),PUBLIC='');to=host.shared(src,'espeak-test');ok('Acted out: without short names the data is copied once to a plain place',host.narrow(odd)=='' and to and to.isascii() and (Path(to)/'phontab').exists() and host.shared(src,'espeak-test')==to and len(list(Path(to).parent.iterdir()))==1,to)
+        with swap(espeakng_loader,get_data_path=lambda:str(src)),swap(ctypes,WinDLL=short('C:\\JOS~1')):
+            c=audio.speech_data();ok('Acted out: eSpeak is given the copy, by a path that stays plain',c and str(Path(c.data_path).resolve()).isascii() and (Path(c.data_path)/'phontab').exists())
+            os.environ['ProgramData']='';refused('Acted out: if no place works, it says what to do',audio.speech_data,Blocked,'cannot be used from this folder')
+for k,v in keep.items():os.environ.pop(k,None) if v is None else os.environ.__setitem__(k,v)
+
 # ---- names and lists of files
 for n in('CON','prn','Aux','NUL','com1','LPT9'):ok(f'“{n}” is not used as a file name',slug(n).lower()!=n.lower() and slug(n).startswith(n),slug(n))
 ok('Ordinary titles keep their name',slug('Console wars')=='Console wars' and slug('Com 10')=='Com 10' and slug('What? A lamp: part 2...')=='What A lamp part 2');ok('No name ends in a dot or a space',all(slug(t)==slug(t).rstrip(' .') for t in('The end. ','...','a'*47+' bcd','CON '*20)))

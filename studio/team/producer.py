@@ -262,7 +262,7 @@ class Office:
         d=reframe(store.load(pid),ctx,text,scenes) if scenes else revise.propose(store.load(pid),ctx,text)
         with store.edit(pid) as p:p['proposal']=d;log(p,revise.AGENT,d['summary'] if not d['empty'] else 'That note would not change the film.','done')
     def voices(self,pid,ctx,a):
-        p=store.load(pid);who=a['who'];names=a.get('names') or list(voice.VOICES)[:3];text=next((l['text'] for s in p['board']['shots'] for l in s['lines'] if l['who']==who),None) if p.get('board') else next((l['text'] for l in storyboard.lines(p) if l['who']==who),None)
+        p=store.load(pid);who=a['who'];names=a.get('names') or voice.KINDS['narrator'][:3];text=next((l['text'] for s in p['board']['shots'] for l in s['lines'] if l['who']==who),None) if p.get('board') else next((l['text'] for l in storyboard.lines(p) if l['who']==who),None)
         rows=voice.audition(p,ctx,who,text or 'This is how I would tell the story.',names,(p.get('voices') or {}).get(who))
         with store.edit(pid) as p:
             q=p.setdefault('auditions',{});old=[r for r in q.get(who,[]) if r['voice']['name'] not in names];q[who]=rows+old;log(p,voice.AGENT,f'{len(rows)} more voices read a line for {who}.')

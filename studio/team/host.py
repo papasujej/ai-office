@@ -130,6 +130,26 @@ def copy(src,dst):
     """An APFS clone takes no extra disk space. A normal copy everywhere else."""
     if MAC and not subprocess.run(['/bin/cp','-c',str(src),str(dst)],capture_output=True).returncode:return
     shutil.copyfile(src,dst)
+def narrow(path,most=200):
+    """A spelling of this path that older C libraries can open: plain letters and not too long. '' when Windows has none."""
+    p=str(path)
+    if not WIN or p.isascii() and len(p)<=most:return p
+    with contextlib.suppress(Exception):
+        ask=ctypes.WinDLL('kernel32').GetShortPathNameW;ask.argtypes=[wintypes.LPCWSTR,wintypes.LPWSTR,wintypes.DWORD];ask.restype=wintypes.DWORD
+        b=ctypes.create_unicode_buffer(1024);n=ask(p,b,1024)   # a drive can have short names switched off; then this gives the long one back
+        if 0<n<1024 and b.value.isascii() and len(b.value)<=most:return b.value
+    return ''
+def shared(folder,name):
+    """A copy of a small data folder in a place whose path every library can open, made once. '' when there is no such place."""
+    for root in(os.environ.get('ProgramData'),os.environ.get('PUBLIC')):
+        if not root or not root.isascii():continue
+        to=Path(root,'AI Office',name)
+        if to.is_dir():return str(to)
+        half=to.with_name(f'.{name}.{os.getpid()}')   # copied under another name first, so the real one is always complete
+        try:half.parent.mkdir(parents=True,exist_ok=True);shutil.copytree(folder,half);replace(half,to)
+        except OSError:clear(half,2)
+        if to.is_dir():return str(to)
+    return ''
 def reveal(folder):
     if WIN:os.startfile(str(folder))
     else:subprocess.Popen(['/usr/bin/open',str(folder)])

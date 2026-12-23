@@ -115,7 +115,7 @@ def perform(b):
         if j['kind']=='film' and not P.concept_ok(p) and not P.auto(p):raise Bad('Approve the concept first.')
         P.office.add(pid,j['kind'],**dict(j.get('args') or {},force=bool(b.get('force'))));return view(store.load(pid))
     if op=='audition':
-        P.need_free(p);names=[n for n in b.get('names') or [] if n in voice.VOICES][:3]
+        P.need_free(p);here=voice.available();names=[n for n in b.get('names') or [] if isinstance(n,str) and n in here][:3]
         if b.get('who') not in (p.get('voices') or {}) or not names:raise Bad('Choose a speaker and up to three voices.')
         P.office.add(pid,'voices',who=b['who'],names=names);return view(store.load(pid))
     if op=='export':

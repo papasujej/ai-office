@@ -103,6 +103,9 @@ m=make();plan[m]=dict(edit=[boom('Stop here.')]);drain();p=load(m);b=copy.deepco
 s=make(script=SCRIPT);drain();p=load(s);spoken=[l['text'] for l in storyboard.lines(p)] if p.get('script') else [];ok('A supplied script goes through word for word',p['job']['status']=='done' and ' '.join(spoken).split()==SCRIPT.split(),p['job'].get('error') or spoken)
 r=make(auto=False);drain();one=load(r)['idea']['premise'];api.perform(dict(op='redo',id=r,rev=load(r)['rev'],note='Something else.'));drain();p=load(r);ok('Asking for another idea brings another one',p['job']['status']=='done' and p['idea']['premise']!=one,p['title'])
 
+p=load(a);who=next(iter(p['voices']));away=[n for n in voice.VOICES if n not in voice.available()]+['no_such_voice'];refused('Only voices of this computer can be auditioned',lambda:api.perform(dict(op='audition',id=a,who=who,names=away[:3])),Bad,'voices')
+heard=[];old=voice.audition;voice.audition=lambda p,ctx,who,text,names,base:heard.extend(names) or [dict(voice=dict(name=n)) for n in names];P.office.add(a,'voices',who=who);drain();voice.audition=old;ok('Without a choice it auditions voices that are here',heard and set(heard)<=set(voice.available()),heard)
+
 # ---- a rejected key stops the film. Nobody else writes it unnoticed
 old=(brain.key,P.ideas.run)
 def reject(p,ctx):brain._seen.update(at=0,bad=keyof('test-key'));raise claude_api.Refused('Anthropic did not accept the saved API key.','Add a working key, then press Retry.')

@@ -18,6 +18,7 @@ def refused(name,fn,kind=Exception,word=''):
     return ok(name,False,'it was accepted')
 def done(d=None,keep=False):
     print(f'{count[0]} passed, {count[1]} failed',flush=True)
+    keep=keep or os.environ.get('AI_OFFICE_TEST_KEEP')=='1'   # an automatic run wants to look at the film afterwards
     if d and not keep and not count[1]:host.clear(d)
     elif d:print('Test files kept in',d)
     sys.exit(1 if count[1] else 0)
