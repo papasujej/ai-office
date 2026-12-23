@@ -57,8 +57,10 @@ def safe(clean,capt,tl,cues,size):
     if size[1]>size[0] and (box[3]>.80 or box[2]>.90 or box[0]<.06):out.append(issue('caption','fix','Captions leave the safe area.'))
     return out,facts
 def seek(p,ctx,tl,size):
-    """Jumping to any moment must give the same picture as playing to it."""
-    T=tl['duration'];r=animator.engine(ctx,dict(mode='seek',scene=scene.engine_scene(p,tl,size),size=[270,480] if size[1]>size[0] else [480,270],ss=1,times=[round(T*k,3) for k in(.05,.35,.6,.95)]));return max((v for x in r if x['event']=='seek' for v in (x['max'] if isinstance(x['max'],list) else [x['max']])),default=None)
+    """Jumping to any moment must give the same picture as playing to it. (largest difference of one pixel, share of pixels that clearly differ)"""
+    T=tl['duration'];r=animator.engine(ctx,dict(mode='seek',scene=scene.engine_scene(p,tl,size),size=[270,480] if size[1]>size[0] else [480,270],ss=1,times=[round(T*k,3) for k in(.05,.35,.6,.95)]))
+    r=[x for x in r if x['event']=='seek'];return max((v for x in r for v in x['max'])),max((v for x in r for v in x['share']))
+SAME=.0003   # some graphics chips draw a few edge pixels differently each time. A pose that is really off changes far more than 3 pixels in 10,000
 LOOKED=O('*',scenes=L(O('scene level problem change',scene=INT(),level=E(['fix','judge']),problem=S('what is visibly wrong, one sentence'),change=S('the smallest storyboard change that fixes it, as an instruction')),0,6),muted=YES('would a viewer understand the ending with the sound off'),payoff=S('what the last scenes show, one sentence'))
 def glimpses(s,last=False):
     """Two telling frames of a scene: when an effect is at its height, when a hand should be touching something. The ending gets two more."""
@@ -86,8 +88,8 @@ def inspect(p,ctx,tl,cut,folder,eyes=True):
     size=SIZES[p['brief']['format']];found=[];facts={};ctx.note('Checking motion in every scene',.1,True);a,rows=motion(folder/'clean.mp4',tl,size);found+=a;facts['motion']=rows
     ctx.note('Listening to the finished mix',.35,True);a,f=sound(folder/'captioned.mp4',tl);found+=a;facts.update(f)
     ctx.note('Measuring caption positions',.6,True);a,f=safe(folder/'clean.mp4',folder/'captioned.mp4',tl,scene.cues(tl),size);found+=a;facts.update(f)
-    facts['seek']=seek(p,ctx,tl,size)
-    if facts['seek']:found.append(issue('seek','fix','The animation is not repeatable when jumping to a frame.'))
+    facts['seek'],facts['seek_share']=seek(p,ctx,tl,size)
+    if facts['seek_share']>SAME:found.append(issue('seek','fix','The animation is not repeatable when jumping to a frame.'))
     want=p['brief']['length'];T=tl['duration']
     if not want*.8-2<=T<=want*1.2+2:found.append(issue('length','judge',f'The film runs {T:.0f} seconds. You asked for about {want}.'))
     if tl['shots'][-1]['length']<2.4:found.append(issue('ending','watch',f'The last scene is only {tl["shots"][-1]["length"]:.1f} seconds. Consider holding it longer.',tl['shots'][-1]))

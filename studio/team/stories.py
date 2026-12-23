@@ -32,15 +32,15 @@ def door(t):
       S(1,f'curious: {t.hook}','full front push A,door',f'A walk (-.5,.05) +0; A look door +.5; A gag question +1.4',who='A far_left curious',add=dict(door=P('door',(0,-.35),state='closed',color=t.pick('paint',['#c9503a','#3f7f9a','#d9962f'])))),
       S(1,f'playful: {a} knocked, because {a.he} {a.was} raised well. ~ {a} knocked.','medium right hold A,door','A touch door @knocked; door shake @knocked +.25; A nod @raised',snd='thud @knocked +.25'),
       S(3,'hushed: Nobody answered. There was nowhere for anybody to be.','full low push A,door','A look camera @answered; A shrug @nowhere'),
-      S(6,f'curious: {a.He} walked all the way around it.|curious: Same {field}, from the back.','wide front hold A,door','A walk (0,-1.1) +0; A walk (.85,-.2) +1.25; A walk (-.5,.05) +2.5'),
-      S(1,'startled: Then it opened by itself. ~ It opened.','full left push A,door','door open @opened; A recoil @opened +.25; A face surprised @opened +.2',snd='creak @opened',cover=1),
+      S(6,f'curious: {a.He} walked all the way around it.|curious: Same {field}, from the back.','wide front hold A,door','A walk (0,-1.1) +0; A walk (.85,-.2) +1.25; A walk (-.75,.8) +2.5'),
+      S(1,'startled: Then it opened by itself. ~ It opened.','full front push A,door','A walk (-.75,.8) +0; door open @opened; A recoil @opened +.25; A face surprised @opened +.2',snd='creak @opened',cover=1),
       S(1,f'hushed: Outside, it was {noon}. Inside, it was night. ~ Inside, it was night.','medium front push door,A','A lean +.1; A look door @inside; A face wonder @night'),
-      S(5,f'playful: {a} had a list of questions, and forgot all of them.','close right push A','A think @list; A gag dots @forgot'),
-      S(1,'curious: Something small came out, looked at the sun, and apologised. ~ Something small came out.','medium left push B,A','B appear @small; B fly (.35,1.15,.25) @came; B look sky @sun; B gag sweat @apologised; A look B @came',who='B (0,.95,-.1) worried glow:slow',snd='pop @small'),
-      S(6,f'warm: {a} said it was no trouble. Nobody had been using the door.','full right pan_right A,B','A wave +.1; A talk @trouble; B nod @using'),
+      S(5,f'playful: {a} had a list of questions, and forgot all of them.','close left push A','A think @list; A gag dots @forgot'),
+      S(1,'curious: Something small came out, looked at the sun, and apologised. ~ Something small came out.','full front push B,A','B appear @small; B fly (.35,1.15,.25) @came; B look sky @sun; B gag sweat @apologised; A look B @came',who='B (0,.95,-.1) worried glow:slow',snd='pop @small'),
+      S(6,f'warm: {a} said it was no trouble. Nobody had been using the door.','medium front hold A,B','A wave +.1; A talk @trouble; B nod @using'),
       S(4,f'playful: It had one job, which was to glow.|deadpan: In daylight, that is hard to notice.','close front push B','B blink fast @glow; B look sky @daylight; B gag sweat @hard'),
       S(5,'tense: It tried harder. The sun did not seem worried.','medium low hold B,A','B blink fast +.1; B wobble @harder; A look sky @sun; A shake @worried'),
-      S(8,'playful: A passing cloud helped, for about four seconds.','full front tilt_up A,B','A look sky +.1; B look sky @cloud; B on @helped; B gag sweat @four'),
+      S(8,'playful: A passing cloud helped, for about four seconds.','full low tilt_up A,B','A look sky +.1; B look sky @cloud; B on @helped; B gag sweat @four'),
       S(2,f'warm: {a} thought about it, and fetched an umbrella. ~ {a} fetched an umbrella.','full left hold A,umbrella','A think +0; A walk (.3,.35) @fetched; umbrella pop @umbrella; fx puff umbrella @umbrella',add=dict(umbrella=P('umbrella',(.85,.3),state='hidden',color=t.pick('shade',['#d9584a','#3f7f9a','#e0a23b']))),snd='pop @umbrella'),
       S(2,'hushed: Underneath, there was just enough dark. ~ Under it, there was dark.','medium front push B,A','B fly (.85,.62,.55) +0; B blink slow @enough; A face happy @dark; A crouch @dark'),
       S(7,f'warm: So they had {food}, under a very small night.','full right orbit_left A,B',f'A sit +0; A hold cup @{t.first(food)}; B blink slow @small; A look B @night'),
@@ -49,7 +49,7 @@ def door(t):
       S(3,'warm: By evening, it could manage without help.','full low push B,A','umbrella hide +.2; B fly (.45,1.35,.35) @evening; B on @manage; A look B @manage; A face happy @help',later=1,light='night',state='door closed',who='A (.0,.45) item:none; B (.7,.7,.5)'),
       S(7,f'warm: It thanked {a} by blinking twice, which is formal.','close right push B,A','B look A +.1; B blink reply @blinking; A nod @formal'),
       S(1,'tense: Then somebody knocked. From the inside. ~','medium front snap door,A','door shake @knocked; A recoil @knocked +.2; A look door @knocked +.3; B look door @inside',snd='thud @knocked; thud @knocked +.3',who='A (-.5,.15) surprised',put=dict(umbrella=dict(state='hidden'))),
-      S(1,f'warm: {a} opened it. {a.He} {a.was} raised well.~','wide front pull A,door','A touch door +.1; door open +.6; fx sparkle door +.8; A face wonder +.9; B spin +1; A celebrate +1.7',fx='fireflies',state='door closed',snd='creak +.6; chime +1')])
+      S(1,f'warm: {a} opened it. {a.He} {a.was} raised well.~','wide front pull A,door','A walk (-.75,.8) +0; A touch door +.3; door open +.8; fx sparkle door +1; A face wonder +1.1; B spin +1.2; A celebrate +1.9',fx='fireflies',state='door closed',snd='creak +.8; chime +1.2')])
 
 @story('queue',dict(street=['day','dusk'],meadow=['day'],desert=['day']),[R('Someone with a free afternoon','patient, a little too polite'),R('A passer-by','friendly, asks questions'),R('A late arrival','well prepared, trusts signs')],'wait waiting queue line sign patience street stranger strangers friend friends rule rules rain bus stop crowd bored boring town city standing')
 def queue(t):
@@ -120,7 +120,7 @@ def moonpost(t):
 
 @story('quietjar',dict(kitchen=['night','cool']),[R('Collects quiet','careful, private, kinder than expected'),R('The neighbour with a bell','loud, cheerful, tired underneath')],'quiet silence silent noise noisy loud sleep asleep insomnia jar bell neighbour neighbor kitchen music drum peace rest night morning practise practice calm collect')
 def quietjar(t):
-    a,b=t.a,t.b;day=t.pick('day',['Friday','Thursday','Sunday']);jar=P('jar',(.12,.7,.95),color=t.pick('lid',['#c9903c','#d9583f','#4a78c8']));side='A (.68,.8)'
+    a,b=t.a,t.b;day=t.pick('day',['Friday','Thursday','Sunday']);jar=P('jar',(.12,.7,.95),color=t.pick('lid',['#c9903c','#d9583f','#4a78c8']));side='A (.8,1.4)'
     return dict(music='tender',
      options=[('Quiet, in a Jar',f'{a} kept the quiet in a jar.','Quiet in a jar','It says exactly what is in the jar.'),('The Last Spoonful of Quiet','This jar was full of quiet.','One spoon left','It promises that the jar will run low.'),('The Neighbour Got a Bell',f'{a} collected quiet. The good kind.','Then came the bell','It leads with the trouble next door.')],
      premise=f'{a} catches quiet before sunrise and keeps it in a jar. Then {b} next door takes up the bell, and {a} uses the jar a little every day. When {b} cannot sleep, {a} has one spoonful left and has to decide who gets it.',
@@ -133,7 +133,7 @@ def quietjar(t):
       S(5,'tense: You hold very still. Then you close the lid, fast.','close left push A,jar','A crouch +.1; A press jar @close; fx puff jar @close; A face smug @fast',snd='click @close'),
       S(7,'proud: Good quiet has almost no bubbles in it.','medium low push A,jar','A hold magnifier +0; A lean @quiet; fx sparkle jar @bubbles; A nod @bubbles'),
       S(9,'playful: Cheap quiet has a hum.','close front hold A','A look camera +.1; A shake @cheap; A shrug @hum',who='A - item:none'),
-      S(1,f'startled: Then {b} next door took up the bell. ~ Then {b} got a bell.','full front snap B,bell','B press bell +.3; bell shake @bell; A recoil @bell +.2; B face joy @bell; bell shake @bell +.7',later=1,light='day',who='B (-1.0,.45) happy',add=dict(bell=P('bell',(-1.55,.35),scale=1.15)),snd='ding @bell; ding @bell +.7',cover=1),
+      S(1,f'startled: Then {b} next door took up the bell. ~ Then {b} got a bell.','full front snap B,bell','B press bell +.3; bell shake @bell; A recoil @bell +.2; B face joy @bell; bell shake @bell +.7',later=1,light='day',who='B (-1.1,.95) happy',add=dict(bell=P('bell',(-1.55,.35),scale=1.15)),snd='ding @bell; ding @bell +.7',cover=1),
       S(6,'playful: It was a small bell. Nobody had told it.','medium left push bell,B','bell bounce @small; bell shake @nobody; B pat bell @told',snd='ding @nobody'),
       S(4,f'deadpan: {b} practised daily. {b} did not improve.','full right orbit_left A,B','B press bell +.1; bell shake +.3; A cower @daily; bell shake @improve; A face angry @improve',snd='ding +.3; ding @improve'),
       S(2,f'hushed: {a} opened the jar, just a little. ~ {a} opened the jar.','close front push jar,A','A touch jar @opened; fx sparkle jar @jar; A face calm @jar',music='out',snd='click @opened'),
@@ -142,14 +142,14 @@ def quietjar(t):
       S(6,'tense: It worked all week.|curious: But every day, the jar had less in it.','medium front push A,jar','A nod @worked; A look jar @less; A think @less; A face worried @less',who=side+' item:none'),
       S(2,f'tense: By {day}, there was one spoonful left. ~ Soon there was one spoonful.','close left push jar,A','A look jar +0; text label jar "1 SPOONFUL LEFT" +.3; A face worried @one; A gag sweat @spoonful'),
       S(7,f'curious: {a.He} thought about asking {b} to stop.|deadpan: {a.He} could hear how that would sound.','close right hold A','A think @thought; A look B @stop; A shrug @hear'),
-      S(1,f'sad: That night, {b} knocked. {b} could not sleep. ~ {b} could not sleep.','full front pan_left B,A','B walk (-1.0,.45) +0; A look B +.5; B gag dots @sleep; B wobble @sleep',later=1,light='night',who=side+' surprised; B (-1.9,.2) tired',put=dict(bell=dict(state='hidden')),snd='thud +.2'),
+      S(1,f'sad: That night, {b} knocked. {b} could not sleep. ~ {b} could not sleep.','full front pan_left B,A','B walk (-1.1,.95) +0; A look B +.5; B gag dots @sleep; B wobble @sleep',later=1,light='night',who=side+' surprised; B (-1.9,.2) tired',put=dict(bell=dict(state='hidden')),snd='thud +.2'),
       S(4,f'sad: It was too noisy inside {b.his} head.','close left push B','B face tired +0; B facepalm @noisy; B shiver @head'),
       S(5,f'hushed: {a} looked at {b}.|hushed: {a.He} looked at the jar.','medium front hold A,B','A look B @looked; A look jar @jar; A think @jar'),
       S(1,f'warm: {a} gave {b} the last of it. ~','full right push A,B,jar','A touch jar +.1; jar move (-.5,.7,.95) for=.9 +.6; B look jar +.9; B face wonder @last; fx sparkle jar @last +.2',snd='scrape +.6'),
       S(8,'warm: It was not much. It was the good kind, from Tuesday.','close front push jar,B','fx sparkle jar +.2; B lean @much; B face calm @good; A nod @tuesday'),
       S(3,f'hushed: {b} slept right there on the floor, with great feeling.','medium left push B','B sit +0; B sleep @slept; B gag zzz @floor; A look B @floor'),
       S(7,f'warm: {a} sat close by, and listened to nothing at all.','full low hold A,B','B sit +0; B sleep +0; A sit +.1; A look B @close; A face calm @nothing'),
-      S(1,f'warm: In the morning, the jar was full again. ~ The jar refilled itself.','medium front push jar,A','B sit +0; B sleep +0; A look jar +.3; jar bounce @full; fx sparkle jar @full; text label jar "FULL" @full; A face wonder @full; fx sparkle jar @full +1.3',later=1,light='day',who=side+'; B (-1.0,.45) asleep',snd='chime @full')])
+      S(1,f'warm: In the morning, the jar was full again. ~ The jar refilled itself.','medium front push jar,A','B sit +0; B sleep +0; A look jar +.3; jar bounce @full; fx sparkle jar @full; text label jar "FULL" @full; A face wonder @full; fx sparkle jar @full +1.3',later=1,light='day',who=side+'; B (-1.1,.95) asleep',snd='chime @full')])
 
 @story('nothing',dict(workshop=['warm','day'],lab=['cool','day']),[R('An inventor','stubborn, proud, slowly persuaded',hat=['hardhat','none','cap']),R('The neighbour from upstairs','cross for a moment, then not')],'machine machines invention inventor invent robot engineer workshop lab laboratory science scientist busy work working job lazy nothing rest technology computer factory broken repair fix tool')
 def nothing(t):
@@ -313,7 +313,7 @@ def balloon(t):
       S(6,f'tense: {a} held it up for a while. It got heavier, somehow.','full low push A,balloon','A raise for=2.6 +.1; balloon rise hi=.45 @held; A shiver @heavier; A gag sweat @heavier'),
       S(9,f'warm: {a.He} took the sign away. This was between them now.','full left pan_left A,sign','A walk (-.35,-.05) +0; sign hide @sign; fx puff sign @sign; A look balloon @between',put=dict(sign=dict(state='on'))),
       S(4,f'curious: A balloon does not go up twice.|hushed: {a} thought about that.','close front push A','A look balloon +.1; A think @thought; A look up @that; A gag idea @that',who='A (.1,.1)'),
-      S(1,f'warm: So {a} lay down. ~ So {a} lay down.|warm: And it was above {a.him} again. ~','full front pull A,balloon',f'A look balloon +0; A fall @lay; balloon move {B(max(.78,low+.22),.1-h*.62,.05)} for=1.2 @lay +.3; A face happy @above; balloon bounce @again; balloon bounce @again +1.3',who='A (.1,.1) calm item:none',put=dict(sign=dict(state='hidden')),seconds=4.6)])
+      S(1,f'warm: So {a} lay down. ~ So {a} lay down.|warm: And it was above {a.him} again. ~','full front pull A,balloon',f'A look balloon +0; A fall @lay; balloon move {B(max(.78,low+.22),.1-h*.62,.05)} for=1.2 @lay +.3; A look up @lay +.35; A face happy @above; balloon bounce @again; balloon bounce @again +1.3',who='A (.1,.1) calm item:none',put=dict(sign=dict(state='hidden')),seconds=4.6)])
 
 @story('neareststar',dict(meadow=['night'],desert=['night']),[R('Watches one star','devoted, hopeful, easily moved'),R('The star, more or less','bright, punctual, very small','bug'),R('A professor of stars','exact, tired, kind in the end',title='Professor',extra=['glasses'])],'star stars sky telescope astronomy astronomer night space science scientist professor discovery wish firefly glow bug insect love wave dream galaxy planet universe moon light')
 def neareststar(t):
@@ -404,8 +404,8 @@ def indoorrain(t):
       S(7,f'warm: {b} said that rain like this is usually lost.','close left push B,A','B talk +.1; B look up @rain; A look B @lost; A face sad @lost'),
       S(4,f'sad: The gardens had waited for it {n}.|warm: It must have taken a wrong turn.','full right orbit_left A,B','A look door +.1; A look up @wrong; A face sad @gardens; B shrug @turn'),
       S(8,f'sad: {a} felt bad. {a.He} had called it a leak.','close front push A','A look down +.1; A facepalm @leak; A gag sweat @leak'),
-      S(1,f'warm: So {a} opened the door. ~ {a} opened the door.','full front pan_right A,door','A walk (1.2,-.68) +0; A touch door @door; door open @door +.2; A look up +2.1',who='A - determined',snd='creak @door +.2'),
-      S(1,'hushed: The rain thought about it, and left. ~ The rain left.','medium left hold A,door','fx splash door +.2; A turn left +.2; A wave +.6; fx splash door +.9; A nod @left',fx='',who='A (1.2,-.68) calm',put=dict(door=dict(state='open')),snd='splash +.2; whoosh +.5'),
+      S(1,f'warm: So {a} opened the door. ~ {a} opened the door.','full front pan_right A,door','A walk (1.0,-.15) +0; B walk (-.5,.1) +0; A touch door @door; door open @door +.2; A look up +2.1',who='A - determined',snd='creak @door +.2'),
+      S(1,'hushed: The rain thought about it, and left. ~ The rain left.','medium front hold A,door','fx splash door +.2; A turn left +.2; A wave +.6; fx splash door +.9; A nod @left',fx='',who='A (1.0,-.15) calm',put=dict(door=dict(state='open')),snd='splash +.2; whoosh +.5'),
       S(9,f'playful: {b} took a step back, because you do.','medium right push B,door','B walk (.45,.6) +0; B look door +.2; B nod @do'),
       S(3,'excited: In the morning, every garden in town was loud with it.','wide front pull B','B run (.1,.2) +0; B celebrate +.7; B look sky @loud; B spin @loud',set='meadow',light='dawn',fx='rain',who='B (-1.3,.1) joy item:none',snd='splash +.8'),
       S(4,f'hushed: That night, the room was dry.|sad: It was also very quiet.','full left push A','A look up +.1; A look left @dry; A face sad @quiet',set='bedroom',light='$',later=1,leave='B',fx='',who=f'A {home} calm',put=dict(umbrella=dict(state='hidden'),pail=dict(state='hidden'),tub=dict(state='hidden'),door=dict(state='closed'),bucket=dict(state='on',at=(-.42,.35)))),
