@@ -1,0 +1,236 @@
+# Installs AI Office the way a new user does, on a clean Windows PC and a clean Apple silicon Mac, and makes real films there.
+#
+# What a green run proves: the ZIP unpacks, the double-click setup works in a folder with awkward characters, every part installs and
+# loads, the studio starts, opens and stops, the rules hold, and a film goes from script to exported files without anybody helping.
+# What it does not prove: these machines have no real graphics chip, so frames are drawn in software (Windows: the Direct3D path on
+# Microsoft's WARP, Mac: SwiftShader). Speed and picture on a real graphics chip, security warnings after a browser download, the winget
+# question, typing a key, a real Claude key, a real Ollama model and the Mac-only narrators need a person at a real computer.
+name: test
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  film:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ---- the programs a user installs first ----
+      - name: Python 3.12 (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Node.js (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: FFmpeg (Windows)
+        # The same winget package the setup offers. Its folder is deliberately not added to PATH here: the setup has to find it by itself.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget install --id Gyan.FFmpeg.Essentials --exact --source winget --accept-source-agreements --disable-interactivity
+          } else { Write-Host 'winget is not on this machine' }
+          $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet","$env:ProgramFiles\WinGet" -Recurse -Filter ffprobe.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($found) { Write-Host "FFmpeg from winget: $($found.FullName)" } else { choco install ffmpeg -y --no-progress }
+          exit 0
+      - name: Python, Node.js and FFmpeg (Mac)
+        # The setup looks for them in Homebrew, so they come from there and not from the setup actions.
+        if: runner.os == 'macOS'
+        timeout-minutes: 30
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          [ -x /opt/homebrew/bin/python3.12 ] || brew install python@3.12
+          [ -x /opt/homebrew/bin/ffmpeg ] || brew install ffmpeg
+          [ -x /opt/homebrew/bin/node ] || brew install node
+
+      # ---- unpack the ZIP like a user ----
+      - name: Unpack the ZIP
+        run: |
+          temp="$RUNNER_TEMP"; [ "$RUNNER_OS" != Windows ] || temp="$(cygpath -m "$RUNNER_TEMP")"
+          app="$temp/AI Office (test) & more"
+          mkdir -p "$app" "$temp/films" "$temp/out"
+          git archive --format=zip -o "$temp/ai-office.zip" HEAD
+          if [ "$RUNNER_OS" = Windows ]; then export ZIP="$temp/ai-office.zip" APP="$app"; powershell.exe -NoProfile -Command 'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:APP -Force'   # what "Extract All" does
+          else unzip -q "$temp/ai-office.zip" -d "$app"; fi
+          if [ "$RUNNER_OS" = Windows ]; then py=.venv/Scripts/python.exe; else py=.venv/bin/python; fi
+          { echo "APP=$app"; echo "OUT=$temp/out"; echo "FILMS=$temp/films"; echo "CACHE=$temp/model-cache"; echo "PY=$py"; } >> "$GITHUB_ENV"
+          ls -l "$app"
+      - name: Models from an earlier run
+        id: models
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE }}
+          key: models-${{ runner.os }}-${{ hashFiles('studio/models.txt') }}
+      - name: Put the models in place
+        # The setup checks every fingerprint again, so a damaged cache cannot slip through.
+        if: steps.models.outputs.cache-hit == 'true'
+        run: cp -R "$CACHE" "$APP/studio/models"
+
+      # ---- the double-click files ----
+      - name: Set up AI Office (Windows)
+        id: setupwin
+        if: runner.os == 'Windows'
+        # Exactly the command line Explorer uses for a double-click, plus --yes.
+        timeout-minutes: 45
+        run: |
+          python - <<'EOF'
+          import os,subprocess,sys
+          file=os.environ['APP'].replace('/','\\')+'\\Set up AI Office.cmd'
+          sys.exit(subprocess.call(f'cmd.exe /c ""{file}" --yes"'))
+          EOF
+      - name: Set up AI Office (Mac)
+        id: setupmac
+        if: runner.os == 'macOS'
+        timeout-minutes: 45
+        run: '"$APP/Set up AI Office.command" --yes'
+      - name: Setup a second time, everything is skipped
+        id: again
+        timeout-minutes: 10
+        working-directory: ${{ env.APP }}/studio
+        run: '"$PY" -B install.py --yes'
+      - name: Keep the models for the next run
+        if: steps.models.outputs.cache-hit != 'true'
+        run: cp -R "$APP/studio/models" "$CACHE"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.models.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ${{ env.CACHE }}
+          key: models-${{ runner.os }}-${{ hashFiles('studio/models.txt') }}
+
+      - name: Open AI Office (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: |
+          python - <<'EOF'
+          import os,subprocess,sys
+          file=os.environ['APP'].replace('/','\\')+'\\Open AI Office.cmd'
+          sys.exit(subprocess.call(f'cmd.exe /c ""{file}" --no-browser"'))
+          EOF
+      - name: Open AI Office (Mac)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: '"$APP/Open AI Office.command" --no-browser'
+      - name: Look at the page, open it again, close it
+        timeout-minutes: 10
+        working-directory: ${{ env.APP }}/studio
+        run: |
+          curl -fsS --noproxy '*' http://127.0.0.1:8790/api/health | tee "$OUT/health.json"; echo
+          export BROWSER_APP="$("$PY" -B -c 'from team import host;print(host.chrome())' | tr -d '\r')"; echo "Browser: $BROWSER_APP"
+          cd engine
+          node --input-type=module - <<'JS'
+          import {chromium} from 'playwright-core';
+          const b=await chromium.launch({executablePath:process.env.BROWSER_APP,headless:true}),p=await b.newPage({viewport:{width:1280,height:900}}),bad=[];
+          p.on('pageerror',e=>bad.push(String(e)));await p.goto('http://127.0.0.1:8790/');await p.waitForTimeout(4000);
+          await p.screenshot({path:process.env.OUT+'/page.png'});const title=await p.title(),text=(await p.innerText('body')).trim();await b.close();
+          console.log(title,'|',text.slice(0,300));if(!/AI Office/.test(title)||text.length<40||bad.length){console.error('The page is not right:',bad);process.exit(1)}
+          JS
+          cd ..
+          "$PY" -B launch.py open --no-browser
+          "$PY" -B launch.py stop
+          ! curl -fsS --noproxy '*' --max-time 3 http://127.0.0.1:8790/api/health
+
+      # ---- tests ----
+      - name: Light tests
+        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        timeout-minutes: 40
+        working-directory: ${{ env.APP }}/studio
+        env:
+          TEMP: ${{ env.FILMS }}
+          TMP: ${{ env.FILMS }}
+          TMPDIR: ${{ env.FILMS }}
+        run: |
+          bad=
+          for t in hosts rules files writers stories auto; do
+            echo "::group::tests.$t"
+            "$PY" -B -m tests.$t 2>&1 | tee "$OUT/tests-$t.log" || bad="$bad $t"
+            echo "::endgroup::"
+          done
+          [ -z "$bad" ] || { echo "Failed:$bad"; exit 1; }
+      - name: One film in automatic mode, drawn in software
+        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        timeout-minutes: 140
+        working-directory: ${{ env.APP }}/studio
+        env:
+          TEMP: ${{ env.FILMS }}
+          TMP: ${{ env.FILMS }}
+          TMPDIR: ${{ env.FILMS }}
+          AI_OFFICE_SOFTWARE: '1'
+          AI_OFFICE_TEST_KEEP: '1'
+        run: '"$PY" -B -m tests.auto render 2>&1 | tee "$OUT/tests-auto-render.log"'
+      - name: One film with approvals and changes, drawn in software
+        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        timeout-minutes: 140
+        working-directory: ${{ env.APP }}/studio
+        env:
+          TEMP: ${{ env.FILMS }}
+          TMP: ${{ env.FILMS }}
+          TMPDIR: ${{ env.FILMS }}
+          AI_OFFICE_SOFTWARE: '1'
+          AI_OFFICE_TEST_KEEP: '1'
+        run: '"$PY" -B -m tests.flow 2>&1 | tee "$OUT/tests-flow.log"'
+      - name: Do the voices work in a folder with other letters? (Windows, for information)
+        # A Windows user name such as José puts such letters in the path. The setup warns about it.
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.again.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $to = Join-Path $env:RUNNER_TEMP ('AI ' + [char]0xD6 + 'ffice')
+          Copy-Item -Recurse $env:APP $to
+          & "$to\studio\.venv\Scripts\python.exe" -B "$to\studio\install.py" --self-check
+          exit $LASTEXITCODE
+
+      # ---- what a person should look at ----
+      - name: Collect films, stills and logs
+        if: always()
+        run: |
+          [ -d "$APP/studio" ] || exit 0
+          cp "$APP"/studio/data/*.log "$OUT/" 2>/dev/null || true
+          cd "$APP/studio"
+          ff="$("$PY" -B -c 'from team import host;print(host.tool("ffmpeg") or "")' | tr -d '\r')" || exit 0
+          probe="$("$PY" -B -c 'from team import host;print(host.tool("ffprobe") or "")' | tr -d '\r')"
+          n=0
+          find "$FILMS" -name captioned.mp4 -path '*cuts*' | sort | while read -r f; do
+            n=$((n+1)); [ $n -le 6 ] || break
+            rel="${f#"$FILMS"/}"; name="$(printf '%s' "${rel%/captioned.mp4}" | tr '/' '_')"
+            cp "$f" "$OUT/$name.mp4"; long="$("$probe" -v error -show_entries format=duration -of csv=p=0 "$f" | tr -d '\r')"
+            for i in 1 2 3 4 5 6 7 8; do
+              at="$(awk -v d="$long" -v i=$i 'BEGIN{printf "%.2f",d*(i-.5)/8}')"
+              "$ff" -v error -y -ss "$at" -i "$f" -frames:v 1 -vf scale=540:-2 "$OUT/$name-still-$i.jpg" </dev/null || true
+            done
+          done
+          find "$FILMS" -type d -name 'Finished videos' | while read -r d; do cp -R "$d" "$OUT/exported-$(basename "$(dirname "$d")")"; done
+          find "$OUT" -type f | head -100
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ env.OUT }}
+          if-no-files-found: warn
+          retention-days: 14
