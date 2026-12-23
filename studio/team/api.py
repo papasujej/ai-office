@@ -156,12 +156,22 @@ TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8'
 RESERVED=re.compile(r'(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)')   # names Windows keeps for devices
 ALLOW=re.compile(r'(thumbs/[0-9a-f]{24}\.jpg|cast/[a-z0-9]{1,16}-[0-9a-f]{12}\.jpg|takes/[0-9a-f]{24}\.wav|previews/[0-9a-f]{16}/(clean|captioned)\.mp4|cuts/\d{1,4}/(clean\.mp4|captioned\.mp4|cover\.jpg|subtitles\.srt)|intake/reference\.jpg|exports/[0-9a-f]{16}/[^/]{1,90})')
 class Handler(BaseHTTPRequestHandler):
-    server_version='AIOffice';sys_version=''
+    server_version='AIOffice';sys_version='';unread=0   # bytes of the request that nobody has read yet
     def log_message(self,*a):pass
     def end_headers(self):
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'");super().end_headers()
+    def drain(self):
+        """Read and drop what is left of a refused request, up to 8 MB. Closing with unread bytes would cut the connection before the answer arrives."""
+        left=min(self.unread,8<<20);self.unread=0;self.close_connection=True;end=time.monotonic()+5;was=self.connection.gettimeout();self.connection.settimeout(1)
+        with contextlib.suppress(OSError):
+            while left>0 and time.monotonic()<end:
+                x=self.rfile.read1(min(left,1<<16))
+                if not x:break
+                left-=len(x)
+        with contextlib.suppress(OSError):self.connection.settimeout(was)
     def reply(self,d,code=200,kind='application/json'):
+        if self.unread:self.drain()
         d=d if isinstance(d,bytes) else json.dumps(d,ensure_ascii=False).encode();self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(d)));self.send_header('Cache-Control','no-store');self.end_headers()
         if self.command!='HEAD':self.wfile.write(d)
     def valid(self):
@@ -169,13 +179,13 @@ class Handler(BaseHTTPRequestHandler):
         h=f'127.0.0.1:{self.server.server_port}';return self.headers.get('Host')==h and self.headers.get('Origin',f'http://{h}')==f'http://{h}' and self.headers.get('Sec-Fetch-Site','same-origin') in('same-origin','none')
     def do_POST(self):
         try:
-            u=urlparse(self.path)
+            u=urlparse(self.path);n=self.headers.get('Content-Length') or '0';n=self.unread=int(n) if re.fullmatch(r'\d{1,15}',n) else 0
             if not self.valid():return self.reply(dict(error='Refused.'),403)
-            n=int(self.headers.get('Content-Length') or 0)
             if u.path=='/api/upload':return self.upload(n,parse_qs(u.query).get('name',[''])[0])
             if u.path!='/api' or self.headers.get_content_type()!='application/json':return self.reply(dict(error='Refused.'),403)
             if not 0<n<=400_000:return self.reply(dict(error='That request is too large.'),413)
-            try:b=json.loads(self.rfile.read(n))
+            x=self.rfile.read(n);self.unread=0
+            try:b=json.loads(x)
             except ValueError:raise Bad('That request was not understood.')
             self.reply(dispatch(b))
         except Stale as e:self.reply(dict(error=str(e),stale=True),409)
@@ -195,8 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             while left:
                 x=self.rfile.read(min(left,1<<20))
                 if not x:break
-                o.write(x);left-=len(x)
-        if left:f.unlink();raise Bad('The upload was cut short. Try again.')
+                o.write(x);left-=len(x);self.unread=left
+        if left:self.unread=0;f.unlink();raise Bad('The upload was cut short. Try again.')
         r=dict(token=t,name=name,kind=intake.kind(name))
         if r['kind']=='script':r['text']=intake.script(f)
         self.reply(r)

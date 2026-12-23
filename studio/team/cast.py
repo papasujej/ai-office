@@ -44,6 +44,7 @@ def clean(rows):
 def inputs(p):return [p['idea']['characters'],p['brief'].get('cast')]
 def run(p,ctx):
     """Reused characters keep their saved reference exactly. New ones are designed once and then stay fixed."""
+    from . import storyteller
     kept={c['name'].lower():c for c in p['brief'].get('cast') or []};new=[c for c in p['idea']['characters'] if c['name'].lower() not in kept];made={}
     if new and brain.on(p):
         ctx.note('Designing the characters',.3,True)
@@ -55,7 +56,7 @@ def run(p,ctx):
     for c in p['idea']['characters']:
         k=kept.get(c['name'].lower())
         if k:rows.append(k);continue
-        m=made.get(c['name'].lower(),{});rows.append(dict(name=c['name'],species=c['species'],role=c['role'],nature=c['nature'],size=m.get('size',1),voice=m.get('voice'),look=m))
+        m=made.get(c['name'].lower()) or storyteller.design(p,c);rows.append(dict(name=c['name'],species=c['species'],role=c['role'],nature=c['nature'],size=m.get('size',1),voice=m.get('voice'),look=m))
     rows=clean(rows);sheets(ctx,rows);return dict(cast=rows),f'{", ".join(c["name"] for c in rows)}: reference sheet{"s" if len(rows)>1 else ""} drawn.'
 def sheet_name(c):return f'{c["id"]}-{keyof([skill.stamp(),c["species"],c["size"],c["look"],c["name"]])[:12]}.jpg'
 def sheets(ctx,rows,folder=None):

@@ -132,6 +132,12 @@ s=api.Web(('127.0.0.1',0),api.Handler);threading.Thread(target=s.serve_forever,d
 def head(path):
     c=http.client.HTTPConnection('127.0.0.1',s.server_port,timeout=5);c.request('GET',path);r=c.getresponse();r.read();c.close();return r.status,r.getheader('Content-Type') or '',r.getheader('Content-Security-Policy') or ''
 rows=[head(x) for x in('/','/app.js','/app.css')];ok('Pages, scripts and styles have fixed types',[x[1].split(';')[0] for x in rows]==['text/html','text/javascript','text/css'],[x[:2] for x in rows]);ok('The strict page policy is unchanged',"default-src 'self'" in rows[0][2] and 'unsafe' not in rows[0][2])
+def refuse(path,n,kind='application/json',**heads):
+    c=http.client.HTTPConnection('127.0.0.1',s.server_port,timeout=20)
+    try:c.request('POST',path,b' '*n,{'Content-Type':kind,**heads});r=c.getresponse();r.read();return r.status
+    except OSError as e:return type(e).__name__
+    finally:c.close()
+got=[[refuse('/api',5_000_000) for _ in range(15)],[refuse('/api',5_000_000,'text/plain') for _ in range(15)],[refuse('/api',5_000_000,Origin='https://evil.example') for _ in range(15)],[refuse('/api/upload?name=a.exe',5_000_000) for _ in range(15)]];ok('A refused request always gets its answer, never a cut connection',[set(x) for x in got]==[{413},{403},{403},{400}],[sorted(map(str,set(x))) for x in got])
 try:api.Web(('127.0.0.1',s.server_port),api.Handler).server_close();two=True
 except OSError:two=False
 ok('A second studio cannot take the same port',not two);s.shutdown();s.server_close()
