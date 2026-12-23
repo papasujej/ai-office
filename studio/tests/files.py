@@ -36,5 +36,5 @@ for _ in range(300):
     c,v=s.get('/api/p/'+r['id'])
     if (v.get('job') or {}).get('status') not in('queued','working'):break
     time.sleep(.1)
-ok('Without a model and without a topic the built-in storyteller finds an idea, and its name is on it',v['job']['status']=='done' and (v.get('idea') or {}).get('by')=='builtin',v['job'].get('error') or v['title'])
+ok('Without a model and without a topic the built-in writer finds an idea, and its name is on it',v['job']['status']=='done' and (v.get('idea') or {}).get('by')=='builtin',v['job'].get('error') or v['title'])
 s.stop();done(d)

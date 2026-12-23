@@ -1,4 +1,4 @@
-"""Who writes: Claude on the user's own Anthropic API key, a free local model through Ollama, or the built-in storyteller. One question in, one checked JSON answer out. No subscription login is ever used."""
+"""Who writes: Claude on the user's own Anthropic API key, a free local model through Ollama, or the built-in writer. One question in, one checked JSON answer out. No subscription login is ever used."""
 import math
 from .core import *
 from . import claude_api,host,local_ai
@@ -49,7 +49,7 @@ def status(fresh=False,again=False):
     if not (fresh or again) and _seen['row'] and time.time()-_seen['at']<FRESH:return _seen['row']
     s=settings();c=_claude();l=_local(s['local_model'],2 if again else .4);w=s['writer']
     if w=='auto':w='claude' if key_known(c) else 'local' if l['ready'] else 'builtin'   # a rejected key stops the work, it never hands the film to another writer
-    if w=='builtin':row=dict(ready=False,why='The built-in storyteller writes. It is free and works offline.' if s['writer']=='builtin' else 'No Claude key is saved and no suitable local model is running, so the built-in storyteller writes. It is free and works offline.',fix='For freer stories choose Claude or a local model in Settings.' if s['writer']=='builtin' else f'For freer stories add a Claude key (double-click “{host.KEYFILE}”) or start Ollama. Then press Check again.',model='')
+    if w=='builtin':row=dict(ready=False,why='The built-in writer writes. It is free and works offline.' if s['writer']=='builtin' else 'No Claude key is saved and no suitable local model is running, so the built-in writer writes. It is free and works offline.',fix='For freer stories choose Claude or a local model in Settings.' if s['writer']=='builtin' else f'For freer stories add a Claude key (double-click “{host.KEYFILE}”) or start Ollama. Then press Check again.',model='')
     else:q=c if w=='claude' else l;row=dict(ready=q['ready'],why=q['why'],fix=q['fix'],model=s['model'] if w=='claude' else l['model'])
     row.update(writer=w,claude=c,local=l);_seen.update(at=time.time(),row=row);return row
 def key_known(c):return c['ready'] or _seen['bad'] is not None
@@ -126,7 +126,7 @@ def ask(ctx,agent,system,prompt,schema,tools='',look=(),model=None,timeout=420):
     ctx.check();st=status()
     if not st['ready']:st=status(again=True)
     if st['writer']=='builtin':raise Blocked(f'{agent} needs Claude or a local model for this.',st['fix'].replace('press Check again','press Retry'))
-    if not st['ready']:raise Blocked(f'{agent} cannot write now. '+st['why'],st['fix'].replace('press Check again','press Retry')+' Or choose the built-in storyteller in Settings.')
+    if not st['ready']:raise Blocked(f'{agent} cannot write now. '+st['why'],st['fix'].replace('press Check again','press Retry')+' Or choose the built-in writer in Settings.')
     w=st['writer'];who='Claude' if w=='claude' else 'the local model';search='WebSearch' in tools
     if search and w!='claude':raise Blocked('A local model cannot search the web.','Choose Claude in Settings for fact checks.')
     if look and not can_see():raise Blocked(f'The local model “{st["model"]}” cannot look at pictures.','Choose Claude or a local model with vision in Settings.')

@@ -133,7 +133,7 @@ This list is kept honest on purpose.
 - Version 2.0 on a Windows PC with a real graphics chip. Automatic tests run on rented Windows and Mac machines without one.
 - The Windows security warnings, the winget installation and typing a key on a new PC.
 - Films written with a real Claude key or a real Ollama model. Both were only tested against stand-ins.
-- Updating from 1.0 with existing films.
+- Updating a real 1.0 folder in place. A copy of one finished 1.0 film was opened in 2.0 on a Mac and shown with all its cuts, but not changed or exported again.
 - Macs other than one M4 with 16 GB of memory.
 
 ## Tests

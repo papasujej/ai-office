@@ -73,14 +73,14 @@ def use(key=KEY,**kw):saved[0]=key;brain.configure(**{'writer':'auto','local_mod
 def model(name,b,at='2026-06-01',**k):return dict(name=name,model=name,modified_at=at,size=int(b*.62e9),details=dict(family=k.pop('family','x'),parameter_size=f'{b}B'),**k)
 
 # settings
-f=DATA/'settings.json';f.write_text(json.dumps(dict(claude=False,model='opus',look=False)),encoding='utf-8');s=brain.settings();ok('Old settings still load, and Claude switched off means the built-in storyteller',s==dict(writer='builtin',model='opus',look=False,local_model=''),s)
+f=DATA/'settings.json';f.write_text(json.dumps(dict(claude=False,model='opus',look=False)),encoding='utf-8');s=brain.settings();ok('Old settings still load, and Claude switched off means the built-in writer',s==dict(writer='builtin',model='opus',look=False,local_model=''),s)
 f.write_text(json.dumps(dict(claude=True,model='haiku')),encoding='utf-8');ok('Claude switched on in an old file means automatic',brain.settings()['writer']=='auto' and brain.settings()['model']=='haiku')
 f.write_text(json.dumps(dict(writer='nobody',model=3,junk=1)),encoding='utf-8');ok('Nonsense in the file is ignored',brain.settings()==brain.DEFAULT);f.write_text('{broken',encoding='utf-8');ok('A broken file does not stop the app',brain.settings()==brain.DEFAULT)
 ok('configure(claude=False) still works',brain.configure(claude=False)['writer']=='builtin');brain.configure(claude=True)
 for k in(dict(writer='x'),dict(model='gpt'),dict(look=1),dict(local_model='a b\n'),dict(key='x')):refused(f'Refuses {k}',lambda:brain.configure(**k),Bad)
 
 # who writes
-st=use('');ok('No key and no Ollama: the built-in storyteller',(st['writer'],st['ready'],brain.ready())==('builtin',False,False) and 'key' in st['fix'].lower());stops('Then a question to a model is refused clearly','needs claude or a local model')
+st=use('');ok('No key and no Ollama: the built-in writer',(st['writer'],st['ready'],brain.ready())==('builtin',False,False) and 'key' in st['fix'].lower());stops('Then a question to a model is refused clearly','needs claude or a local model')
 CLOUD=[model('huge:480b-cloud',480),model('far:9b',9,remote_host='https://ollama.com:443',remote_model='far')];ODD=[model('nomic-embed-text:latest',.137,family='nomic-bert'),model('tiny:1b',1.2)]
 L.gets['/api/tags']=dict(models=CLOUD+ODD);st=use('');ok('Cloud, embedding and tiny models are never chosen by themselves',st['writer']=='builtin' and st['local']['models']==['tiny:1b'],st['local'])
 L.gets['/api/tags']=dict(models=CLOUD+ODD+[model('coder-thing:7b',7),model('qwen9:8b',8),model('gemma7:27b',27),model('other:12b',12)]);L.gets['/api/show']=dict(capabilities=['completion','vision','thinking'],model_info={'x.context_length':32768})
@@ -156,7 +156,7 @@ stops('Too long for a small model is told before it starts','too long for the lo
 stops('A local model does not pretend to search','cannot search',tools='WebSearch');r,n=ideas.research(P,ctx);ok('Without the web every claim stays uncertain, and nobody is asked',{c['verdict'] for c in r['research']['claims']}=={'uncertain'} and 'no facts were checked' in r['research']['note'].lower() and not L.seen,n)
 use('',writer='local');L.gets.pop('/api/tags');brain._seen['at']=0;stops('Ollama closed: told plainly','not running','retry')
 
-film=dict(id=ctx.pid,writer=dict(by='local',model='x'),brief={},idea=dict(settings=[],characters=[dict(name='Kit',species='human',role='hero',nature='shy',looks='tall')]));use('');refused('Automatic, and Ollama is closed in the middle of a film: it stops, no defaults step in',lambda:cast.run(film,ctx),Blocked,'needs claude or a local model');brain.configure(writer='builtin');ok('Unless the built-in storyteller was chosen',not brain.on(film));brain.configure(writer='auto')
+film=dict(id=ctx.pid,writer=dict(by='local',model='x'),brief={},idea=dict(settings=[],characters=[dict(name='Kit',species='human',role='hero',nature='shy',looks='tall')]));use('');refused('Automatic, and Ollama is closed in the middle of a film: it stops, no defaults step in',lambda:cast.run(film,ctx),Blocked,'needs claude or a local model');brain.configure(writer='builtin');ok('Unless the built-in writer was chosen',not brain.on(film));brain.configure(writer='auto')
 
 # the key
 use();A.play(sse(TEXT));ask();text=out.getvalue()+' '.join(told)+json.dumps(brain.status(True))+json.dumps(brain.settings())+''.join(f.read_text(encoding='utf-8',errors='replace') for f in d.rglob('*') if f.is_file() and f.suffix not in('.png','.jpg'))
