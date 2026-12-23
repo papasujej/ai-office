@@ -75,7 +75,8 @@ jobs:
           app="$temp/AI Office (test) & more"
           mkdir -p "$app" "$temp/films" "$temp/out"
           git archive --format=zip -o "$temp/ai-office.zip" HEAD
-          unzip -q "$temp/ai-office.zip" -d "$app"
+          if [ "$RUNNER_OS" = Windows ]; then export ZIP="$temp/ai-office.zip" APP="$app"; powershell.exe -NoProfile -Command 'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:APP -Force'   # what "Extract All" does
+          else unzip -q "$temp/ai-office.zip" -d "$app"; fi
           if [ "$RUNNER_OS" = Windows ]; then py=.venv/Scripts/python.exe; else py=.venv/bin/python; fi
           { echo "APP=$app"; echo "OUT=$temp/out"; echo "FILMS=$temp/films"; echo "CACHE=$temp/model-cache"; echo "PY=$py"; } >> "$GITHUB_ENV"
           ls -l "$app"
