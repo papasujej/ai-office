@@ -1,0 +1,1 @@
+{"name":"ai-office-engine","private":true,"type":"module","version":"1.0.0","description":"Three.js + Vite implementation of the ink_cartoon_explainer skill","scripts":{"build":"vite build"},"dependencies":{"three":"0.170.0"},"devDependencies":{"vite":"8.4.0","playwright-core":"1.63.0"}}

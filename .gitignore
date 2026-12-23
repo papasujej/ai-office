@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+studio/.venv/
+studio/.venv-narrator/
+studio/models/
+studio/data/
+studio/engine/node_modules/
+studio/engine/dist/
+Finished videos/
