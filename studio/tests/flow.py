@@ -19,11 +19,11 @@ with store.edit(pid) as q:P.edit_board(q,raw)
 p=work(pid,'film');two=p['cuts'][-1];tl=scene.timeline(p,home);new=next(x['t'] for x in tl['shots'][i]['actions'] if x['id']==a['id']);ok('The reaction moved by half a second',abs(new-old-.5)<.02 or tl['shots'][i]['length']-new<.1,f'{old:.2f} → {new:.2f} s')
 ok('Only the changed scene was animated again',two['n']==2 and sid in two['made'] and len(two['made'])<=2 and len(two['reused'])>=shots-2,f'{len(two["made"])} made, {len(two["reused"])} reused');ok('The new preview shows the changed scene',sid in p['preview']['shots'])
 ok('The earlier cut is untouched',all(digest(f1/k)==v for k,v in sums.items()))
-def md5(f,a,n):return subprocess.run(['ffmpeg','-v','error','-ss',f'{a:.3f}','-i',str(f),'-frames:v',str(n),'-an','-vf','scale=270:-1','-f','md5','-'],capture_output=True,text=True).stdout
+def md5(f,a,n):return cmd('ffmpeg','-v','error','-ss',f'{a:.3f}','-i',f,'-frames:v',n,'-an','-vf','scale=270:-1','-f','md5','-').stdout
 s=tl['shots'][i];ok('The picture of the changed scene is different',md5(f1/'clean.mp4',s['start']+.1,60)!=md5(home/'cuts/2/clean.mp4',s['start']+.1,60))
 at=lambda c,i:next(x['start'] for x in c['shots'] if x['id']==i)+.09
 ok('Reused scenes are the same picture in both cuts, wherever they now start',two['reused'] and all(md5(f1/'clean.mp4',at(one,x),40)==md5(home/'cuts/2/clean.mp4',at(two,x),40) for x in two['reused']),len(two['reused']))
-back=subprocess.run([sys.executable,'-B','-c',f'from team.core import store;p=store.load("{pid}");print([a["at"] for s in p["board"]["shots"] for a in s["actions"] if a["id"]=="{a["id"]}"][0],len(p["cuts"]))'],cwd=ROOT,capture_output=True,text=True).stdout.split();ok('Reopening the project keeps the change',back==[str(a['at']),'2'],back)
+back=subprocess.run([sys.executable,'-B','-c',f'from team.core import store;p=store.load("{pid}");print([a["at"] for s in p["board"]["shots"] for a in s["actions"] if a["id"]=="{a["id"]}"][0],len(p["cuts"]))'],cwd=ROOT,capture_output=True,text=True,encoding='utf-8',**host.flags()).stdout.split();ok('Reopening the project keeps the change',back==[str(a['at']),'2'],back)
 # approvals belong to exact files
 tok=lambda p,k=-1:delivery.token(p['cuts'][k],p)
 def approve(n,t,w=True):
@@ -36,7 +36,7 @@ p=store.load(pid);ok('Any edit cancels the final approval',not p['approval']['fi
 with store.edit(pid) as q:P.edit_board(q,board)
 approve(2,tok(store.load(pid)));p=work(pid,'deliver');e=p['exports'][-1];out=Path(e['folder']);names=[x['name'] for x in e['files']];ok('The approved cut is exported',p['job']['status']=='done' and len(names)>=9,names)
 man=read(out/'Manifest.json');ok('Exported films are the exact approved files',man['files']['The Test Lamp - captions.mp4']==digest(v) and man['files']['The Test Lamp - clean.mp4']==digest(home/'cuts/2/clean.mp4') and digest(out/'The Test Lamp - captions.mp4')==digest(v))
-srt=(out/'The Test Lamp.srt').read_text();ts=[int(h)*3600+int(m)*60+int(s)+int(ms)/1000 for h,m,s,ms in re.findall(r'(\d\d):(\d\d):(\d\d),(\d{3})',srt)];ok('Subtitles are in order and inside the film',len(ts)>=6 and ts==sorted(ts) and ts[-1]<=two['seconds']+.05,f'{len(ts)//2} captions');ok('Posting text, credits and scene data are included',CONCEPT['title'] in (out/'Posting copy.txt').read_text() and 'synthetic' in (out/'Credits and sources.md').read_text() and read(out/'Editable scenes.json')['board']['shots'])
+srt=(out/'The Test Lamp.srt').read_text(encoding='utf-8');ts=[int(h)*3600+int(m)*60+int(s)+int(ms)/1000 for h,m,s,ms in re.findall(r'(\d\d):(\d\d):(\d\d),(\d{3})',srt)];ok('Subtitles are in order and inside the film',len(ts)>=6 and ts==sorted(ts) and ts[-1]<=two['seconds']+.05,f'{len(ts)//2} captions');ok('Posting text, credits and scene data are included',CONCEPT['title'] in (out/'Posting copy.txt').read_text(encoding='utf-8') and 'synthetic' in (out/'Credits and sources.md').read_text(encoding='utf-8') and read(out/'Editable scenes.json')['board']['shots'])
 with zipfile.ZipFile(next(out.glob('*.zip'))) as z:ok('The ZIP opens cleanly',z.testzip() is None and len(z.namelist())>=8,len(z.namelist()))
 # going back to the first cut
 kept={x.name:digest(x) for x in (home/'cuts/2').iterdir() if x.is_file()}
@@ -46,5 +46,5 @@ p=work(pid,'film');three=p['cuts'][-1];ok('The restored cut is built only from f
 ok('It shows the same pictures as the first cut',all(md5(f1/'clean.mp4',at(one,s['id']),40)==md5(home/'cuts/3/clean.mp4',at(three,s['id']),40) for s in one['shots']));ok('The later cut is still there',all(digest(home/'cuts/2'/k)==v for k,v in kept.items()))
 # opening and closing effects
 ctx=Ctx(pid,dict(id='t'));ctx.note=lambda *a,**k:None;q=copy.deepcopy(store.load(pid));q['board']['shots'][0]['transition']='fade';q['board']['shots'][-1]['ending']='iris';tl=scene.timeline(q,home);fs=[d/'f0.jpg',d/'f1.jpg',d/'f2.jpg',d/'f3.jpg'];T=tl['duration'];animator.stills(q,ctx,tl,[(0,fs[0],None),(.9,fs[1],None),(T-1.2,fs[2],None),(T-.04,fs[3],None)],[270,480],1)
-lum=lambda f:sum(x:=subprocess.run(['ffmpeg','-v','error','-i',str(f),'-vf','scale=32:-1','-pix_fmt','gray','-f','rawvideo','-'],capture_output=True).stdout)/len(x);L=[round(lum(f),1) for f in fs];ok('Fade in and iris out really happen',L[0]<4<L[1] and L[3]<4<L[2],L)
+lum=lambda f:sum(x:=cmd('ffmpeg','-v','error','-i',f,'-vf','scale=32:-1','-pix_fmt','gray','-f','rawvideo','-').stdout)/len(x);L=[round(lum(f),1) for f in fs];ok('Fade in and iris out really happen',L[0]<4<L[1] and L[3]<4<L[2],L)
 print(f'{time.time()-t0:.0f} s');done(d)

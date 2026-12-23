@@ -15,16 +15,19 @@ def expect(f,size,tl):
     r=probe(f)
     if [r['width'],r['height']]!=size or r['fps']!=FPS or r['frames']!=tl['frames'] or r['audio']!='aac' or abs(r['audio_seconds']-tl['duration'])>.08:raise Blocked(f'{Path(f).name} did not pass its file check ({r["width"]}×{r["height"]}, {r["frames"]} of {tl["frames"]} frames, audio {r["audio_seconds"]} s).','Press Retry.')
     return r
+def joined(files):
+    """FFmpeg's list of files to join. Forward slashes work on both systems, and an apostrophe leaves the quotes for a moment."""
+    return ''.join("file '"+Path(f).as_posix().replace("'","'\\''")+"'\n" for f in files)
 def assemble(p,ctx,tl,files,out,size):
     """files are finished shots in order. Returns facts measured from the encoded result."""
     out.mkdir(parents=True,exist_ok=True);ctx.note('Mixing speech, effects and music',.1,True);loud=sounds.mix(tl,p['cast'],ctx.folder,p.get('voices'),out/'mix.wav')
-    ctx.note('Joining scenes',.4,True);lst=out/'list.txt';lst.write_text(''.join("file '"+str(f).replace("'","'\\''")+"'\n" for f in files))
-    run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',lst,'-i',out/'mix.wav','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000','-movflags','+faststart',out/'clean.mp4');lst.unlink()
+    ctx.note('Joining scenes',.4,True);lst=out/'list.txt';lst.write_text(joined(files),encoding='utf-8',newline='\n')
+    run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',lst,'-i',out/'mix.wav','-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000','-movflags','+faststart',out/'clean.mp4');host.drop(lst)
     clean=expect(out/'clean.mp4',size,tl);sc=scene.engine_scene(p,tl,size);n=tl['frames']
     if sc['cues']:
         animator.engine(ctx,dict(mode='captions',scene=sc,size=size,fps=FPS,input=str(out/'clean.mp4'),output=str(out/'captioned.mp4')),lambda r:ctx.note('Burning in captions',.5+.45*r['frame']/n) if r['event']=='frame' else None)
     else:shutil_copy(out/'clean.mp4',out/'captioned.mp4')
-    cap=expect(out/'captioned.mp4',size,tl);atomic(out/'subtitles.srt',scene.srt(tl));atomic(out/'scene.json',sc);(out/'mix.wav').unlink(missing_ok=True);return dict(clean=clean,captioned=cap,loudness=loud)
+    cap=expect(out/'captioned.mp4',size,tl);atomic(out/'subtitles.srt',scene.srt(tl));atomic(out/'scene.json',sc);host.drop(out/'mix.wav');return dict(clean=clean,captioned=cap,loudness=loud)
 def shutil_copy(a,b):
     import shutil;shutil.copyfile(a,b)
 def frames(f,times,out,width=300,label=True):

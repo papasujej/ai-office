@@ -1,3 +1,7 @@
+// Lettering. A Mac keeps its own fonts. Windows has no slab font of its own, so Rockwell is used where Office installed it, then heavy fonts that every Windows 10 and 11 has.
+export const WIN=/Windows/.test(globalThis.navigator?.userAgent||'');
+export const slab=mac=>WIN?'"Rockwell","Rockwell Nova","Segoe UI Black","Arial Black","Georgia",serif':mac;
+export const plain=mac=>WIN?'"Segoe UI","Arial",sans-serif':mac;
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 export const lerp=(a,b,k)=>a+(b-a)*k;
 export const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};

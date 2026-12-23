@@ -1,35 +1,40 @@
 """Animator. The one place that starts the skill's engine. Preview, final frames, stills and stage checks use the same saved scene."""
-import fcntl,random
+import random
 from .core import *
 from . import scene,skill
 AGENT='Animator'
 FINAL=dict(ss=1.5,crf=15);DRAFT=dict(ss=1.25,crf=20)
+QUIET=900   # seconds without any progress before the engine counts as stuck; a slow PC may take as long as it needs
+def quality(q):
+    """Without a graphics chip every extra pixel costs a lot of time, so frames are drawn at their real size."""
+    return dict(q,ss=1) if skill.gpu()=='software' else q
 @contextlib.contextmanager
 def heavy(ctx):
-    """One engine at a time on this Mac, across every window and process."""
+    """One engine at a time on this computer, across every window and process."""
     DATA.mkdir(parents=True,exist_ok=True)
     with open(DATA/'render.lock','a') as f:
         while True:
-            try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);break
-            except OSError:ctx.note('Waiting for another render to finish');time.sleep(.5)
-        yield
+            if host.lock(f):break
+            ctx.note('Waiting for another render to finish');time.sleep(.5)
+        try:yield
+        finally:host.unlock(f)
 def engine(ctx,job,on=None):
     """Run the skill's renderer once. Any failure is reported as it is. There is no second renderer to fall back to."""
-    skill.need();f=ctx.folder/'jobs'/f'{secrets.token_hex(6)}.json';atomic(f,dict(job,chrome=str(skill.CHROME)));rows=[]
+    skill.need();f=ctx.folder/'jobs'/f'{secrets.token_hex(6)}.json';atomic(f,dict(job,chrome=str(skill.CHROME),ffmpeg=host.tool('ffmpeg'),gpu=skill.gpu()));rows=[]
     def line(x):
         try:d=json.loads(x)
         except Exception:return
         rows.append(d)
         if on:on(d)
     try:
-        with heavy(ctx):code,_,err=ctx.process([skill.node(),ENGINE/'render.mjs',f],line=line)
-    finally:f.unlink(missing_ok=True)
+        with heavy(ctx):code,_,err=ctx.process([skill.node(),ENGINE/'render.mjs',f],line=line,timeout=None,idle=QUIET)
+    finally:host.drop(f)
     bad=next((r['message'] for r in rows if r['event']=='error'),None)
     if code or bad or not any(r['event']=='done' for r in rows):raise Blocked('The animation engine stopped: '+(bad or err.strip()[-300:] or f'exit {code}'),'Press Retry. Finished shots are kept and will be reused.')
     return rows
 def key(e,cast,frames,size,q):
     """Everything that can change a pixel, and nothing about where the shot sits in the film."""
-    who={c['who'] for c in e['cast']};x={k:v for k,v in e.items() if k not in('start','end','id')};return keyof(['shot1',skill.stamp(),x,{k:v for k,v in cast.items() if k in who},frames,size,q,FPS])[:32]
+    who={c['who'] for c in e['cast']};x={k:v for k,v in e.items() if k not in('start','end','id')};return keyof(['shot1',skill.stamp(),x,{k:v for k,v in cast.items() if k in who},frames,size,quality(q),FPS]+(['software'] if skill.gpu()=='software' else []))[:32]
 def good(d,k,frames):
     f,m=d/(k+'.mp4'),d/(k+'.json')
     try:r=read(m);return f.exists() and r['frames']==frames and r['hash']==digest(f)
@@ -49,7 +54,7 @@ def render(p,ctx,tl,size,q,which=None):
                 atomic(d/(keys[i]+'.json'),dict(frames=n,hash=digest(f),shot=tl['shots'][i]['id'],size=size));state['done']+=tl['shots'][i]['frames'];state['at']=0
         # a shot that appears twice only needs rendering once
         first={};[first.setdefault(keys[i],i) for i in todo]
-        engine(ctx,dict(mode='shots',scene=sc,size=size,fps=FPS,**q,shots=[dict(index=i,file=str(d/(k+'.mp4'))) for k,i in first.items()]),on)
+        engine(ctx,dict(mode='shots',scene=sc,size=size,fps=FPS,**quality(q),shots=[dict(index=i,file=str(d/(k+'.mp4'))) for k,i in first.items()]),on)
     return dict(files=[d/(keys[i]+'.mp4') for i in which],keys=[keys[i] for i in which],made=[tl['shots'][i]['id'] for i in todo],reused=[tl['shots'][i]['id'] for i in which if i not in todo],scene=sc)
 def stills(p,ctx,tl,rows,size,ss=1.25):
     """rows: [(time, file, cover or None)]"""

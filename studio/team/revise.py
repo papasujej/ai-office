@@ -110,7 +110,7 @@ Current film:
 '''+'\n'.join(row),SHAPE,timeout=420)
     return d
 def rebuild(p,d,tl):
-    """Apply Claude's answer to a copy of the storyboard."""
+    """Apply the model's answer to a copy of the storyboard."""
     b=copy.deepcopy(p['board']);src=b['shots'];n=len(src);put={i+1:[s] for i,s in enumerate(src)};order=[i for i in d.get('order') or [] if isinstance(i,int) and 1<=i<=n]
     for x in d['scenes']:
         k=x['scene']
@@ -209,7 +209,7 @@ def propose(p,ctx,text):
     """Returns a proposal the owner can read. Nothing in the film changes yet."""
     text=' '.join(str(text or '').split())
     if len(text)<3 or len(text)>1500:raise Bad('Write a note of up to 1,500 characters.')
-    tl=scene.timeline(p,ctx.folder);concept={};by='claude'
+    tl=scene.timeline(p,ctx.folder);concept={};by=brain.name()
     if brain.ready():
         ctx.note('Reading your note',.2,True);d=ask(p,ctx,text,tl);b,v=rebuild(p,d,tl);kept=keep_words(p,b,text);keep_light(p,b,text);no=d.get('unsupported') or [];say=d['summary'];concept={k:x.strip() for k,x in(d.get('concept') or {}).items() if x and x.strip()}
         b,bad=sc.board(b,p['cast'])

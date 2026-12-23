@@ -116,4 +116,4 @@ def run(p,ctx):
         else:break
     if not b['shots']:raise Blocked('The storyboard came back empty.','Press Retry.')
     notes+=steady(b);b['shots'][0]['transition']='cut'   # the first frame has to stop the scroll, so a drafted film never opens on black
-    b['cover']=dict(shot=b['shots'][min(len(b['shots']),max(1,d['cover']))-1]['id']);return dict(board=b,board_by='claude',board_notes=[x for x in notes+bad][:20]),f'{len(b["shots"])} scenes.'+(f' {len(bad)} staging notes left for the stage check.' if bad else '')
+    b['cover']=dict(shot=b['shots'][min(len(b['shots']),max(1,d['cover']))-1]['id']);return dict(board=b,board_by=brain.name(),board_notes=[x for x in notes+bad][:20]),f'{len(b["shots"])} scenes.'+(f' {len(bad)} staging notes left for the stage check.' if bad else '')

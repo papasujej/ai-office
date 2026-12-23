@@ -1,7 +1,11 @@
 .DS_Store
+Thumbs.db
+desktop.ini
 __pycache__/
 studio/.venv/
 studio/.venv-narrator/
+studio/.setup-cache/
+studio/.setup-done
 studio/models/
 studio/data/
 studio/engine/node_modules/

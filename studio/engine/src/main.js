@@ -8,7 +8,7 @@ import {FACES,Rig,rest,faceOf,DIMS,REGION} from './toon.js';
 import {texture} from './paint.js';
 import {ITEMS} from './items.js';
 import {AMBIENT,BURSTS} from './fx.js';
-import {PATTERNS} from './util.js';
+import {PATTERNS,slab,plain} from './util.js';
 const canvas=document.getElementById('stage'),r=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
 r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);
 const post=new Post(r),hc=document.createElement('canvas'),hg=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc);ht.colorSpace=THREE.NoColorSpace;
@@ -41,8 +41,8 @@ const D=window.DirectorTimeline={
   g.strokeStyle='rgba(38,19,15,.35)';g.lineWidth=3;g.beginPath();g.moveTo(40,800);g.lineTo(860,800);g.stroke();
   [[0,'front'],[.75,'front'],[.2,'back']].forEach(([t,v],i)=>put(s=>{s.turn=t;s.view=v},160+i*270,800,bug?400:370));
   FACES.forEach((f,i)=>put(s=>{s.face=faceOf(f);s.turn=.15},975+(i%4)*165,120+Math.floor(i/4)*178,bug?180:160,62));
-  g.font='600 20px "Avenir Next",sans-serif';g.textAlign='center';g.fillStyle='#26130f';FACES.forEach((f,i)=>g.fillText(f,975+(i%4)*165,206+Math.floor(i/4)*178));
-  g.textAlign='left';g.font='900 54px "Superclarendon","Rockwell",serif';g.fillText(name||'',50,90);['head','body','accent','limb','hairColor','hatColor'].forEach((k,i)=>{if(!def[k])return;g.fillStyle=def[k];g.strokeStyle='#26130f';g.lineWidth=4;g.beginPath();g.roundRect(920+i*108,810,84,84,12);g.fill();g.stroke();g.fillStyle='#26130f';g.font='600 16px "Avenir Next",sans-serif';g.fillText(k.replace('Color',''),922+i*108,922)});
+  g.font='600 20px '+plain('"Avenir Next",sans-serif');g.textAlign='center';g.fillStyle='#26130f';FACES.forEach((f,i)=>g.fillText(f,975+(i%4)*165,206+Math.floor(i/4)*178));
+  g.textAlign='left';g.font='900 54px '+slab('"Superclarendon","Rockwell",serif');g.fillText(name||'',50,90);['head','body','accent','limb','hairColor','hatColor'].forEach((k,i)=>{if(!def[k])return;g.fillStyle=def[k];g.strokeStyle='#26130f';g.lineWidth=4;g.beginPath();g.roundRect(920+i*108,810,84,84,12);g.fill();g.stroke();g.fillStyle='#26130f';g.font='600 16px '+plain('"Avenir Next",sans-serif');g.fillText(k.replace('Color',''),922+i*108,922)});
   await D.send(g.getImageData(0,0,1600,1000).data)},
  // Frames leave over one local socket. At most two are in flight, so rendering overlaps encoding without piling up memory.
  connect(url){return new Promise((ok,no)=>{ws=new WebSocket(url);ws.binaryType='arraybuffer';ws.onopen=()=>ok(true);ws.onerror=()=>no(Error('Frame socket failed'));ws.onmessage=()=>{flight--;wake?.()}})},

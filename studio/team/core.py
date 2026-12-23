@@ -1,6 +1,7 @@
 """Shared ground: paths, hashing, safe saves, the episode store and the context an agent works in."""
 import contextlib,copy,hashlib,json,os,re,secrets,subprocess,threading,time
 from pathlib import Path
+from . import host
 ROOT=Path(__file__).resolve().parent.parent
 REPO=ROOT.parent
 DATA=Path(os.environ.get('AI_OFFICE_DATA') or ROOT/'data').resolve()
@@ -21,18 +22,29 @@ class Cancelled(Exception):pass
 
 def keyof(obj):return hashlib.sha256(json.dumps(obj,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 def digest(path):
-    with open(path,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def read(path):return json.loads(Path(path).read_text())
+    with host.again(lambda:open(path,'rb')) as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def read(path):return json.loads(host.again(lambda:Path(path).read_text(encoding='utf-8')))
 def atomic(path,obj):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_name(f'.{path.name}.{secrets.token_hex(4)}.tmp')
-    tmp.write_text(obj if isinstance(obj,str) else json.dumps(obj,indent=1,ensure_ascii=False))
-    os.replace(tmp,path)
+    tmp.write_text(obj if isinstance(obj,str) else json.dumps(obj,indent=1,ensure_ascii=False),encoding='utf-8',newline='\n')
+    try:host.replace(tmp,path)
+    except OSError:host.drop(tmp);raise
+def command(args):
+    """A tool may be given by its bare name. It is looked up now, so one installed a moment ago is found."""
+    a=[str(x) for x in args]
+    if not re.search(r'[\\/]',a[0]):
+        f=host.tool(a[0])
+        if not f:raise Blocked(f'{dict(ffmpeg="FFmpeg",ffprobe="FFmpeg",node="Node.js").get(a[0],a[0])} was not found on {host.HERE}.',f'Run “{host.SETUP}” again, then press Retry.')
+        a[0]=f
+    return a
 def run(*args,**kw):
-    r=subprocess.run([str(a) for a in args],capture_output=True,**kw)
+    r=subprocess.run(command(args),capture_output=True,**host.flags(),**kw)
     if r.returncode:raise Blocked(f'{Path(str(args[0])).name} failed: '+r.stderr.decode(errors='replace').strip()[-500:],'Press Retry. If it fails again, open Agent Activity for the full message.')
     return r.stdout
-def slug(text,n=48):return re.sub(r'[^A-Za-z0-9 ]+','',text).strip()[:n].strip() or 'Untitled'
+def slug(text,n=48):
+    """A plain name for a file or folder. Windows keeps a few names, such as CON or LPT1, for itself."""
+    s=re.sub(r'[^A-Za-z0-9 ]+','',text).strip()[:n].strip() or 'Untitled';return s+' film' if re.fullmatch(r'(?i)con|prn|aux|nul|(?:com|lpt)[0-9]',s) else s
 
 class Store:
     """One folder per episode. state.json is the record; everything else is media it points to."""
@@ -72,7 +84,7 @@ class Ctx:
         if self.halt.is_set():raise Cancelled()
     def cancel(self):
         self.halt.set();p=self.proc
-        if p and p.poll() is None:p.terminate()
+        if p:host.stop(p)
     def note(self,text,part=None,force=False):
         self.check();now=time.time()
         if not force and now-self.last<.3:return
@@ -81,13 +93,19 @@ class Ctx:
             if p.get('job'):p['job'].update(note=text,part=part,beat=now)
     def log(self,agent,text,kind='done',**extra):
         with store.edit(self.pid,False) as p:log(p,agent,text,kind,**extra)
-    def process(self,args,line=None,stdin=None,env=None,cwd=None,timeout=1800):
-        """Run a tool, stream its lines, stop it on cancel. Returns (code, stdout, stderr)."""
+    def process(self,args,line=None,stdin=None,env=None,cwd=None,timeout=1800,idle=None):
+        """Run a tool, stream its lines, stop it on cancel. Returns (code, stdout, stderr).
+        timeout limits the whole run, idle limits the time without a line of output. Seconds are counted while the computer is awake."""
         self.check()
-        p=self.proc=subprocess.Popen([str(a) for a in args],stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,cwd=cwd,text=True,errors='replace')
+        p=self.proc=subprocess.Popen(command(args),stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,cwd=cwd,text=True,encoding='utf-8',errors='replace',**host.flags())
         err=[];late=threading.Event()
-        def stop():late.set();p.terminate()
-        clock=threading.Timer(timeout,stop);clock.start()
+        over=threading.Event();ran=quiet=0
+        def watch():
+            nonlocal ran,quiet
+            while not over.wait(.5):
+                ran+=.5;quiet+=.5
+                if timeout and ran>=timeout or idle and quiet>=idle:late.set();host.stop(p);return
+        threading.Thread(target=watch,daemon=True).start()
         drain=threading.Thread(target=lambda:err.append(p.stderr.read()),daemon=True);drain.start()
         if stdin is not None:
             def feed():
@@ -96,15 +114,16 @@ class Ctx:
         out=[]
         try:
             for row in p.stdout:
+                quiet=0
                 if line:line(row)
                 else:out.append(row)
             p.wait();drain.join(5)
         finally:
-            clock.cancel()
-            if p.poll() is None:p.terminate();p.wait()
+            over.set()
+            if p.poll() is None:host.stop(p);p.wait()
             self.proc=None
         self.check()
-        if late.is_set():raise Blocked(f'{Path(str(args[0])).name} took too long and was stopped.','Press Retry.')
+        if late.is_set():raise Blocked(f'{Path(str(args[0])).name} '+(f'gave no sign of life for {idle/60:.0f} minutes' if idle and quiet>=idle else 'took too long')+' and was stopped.','Press Retry.')
         return p.returncode,''.join(out),''.join(err)
 
 def log(p,agent,text,kind='done',**extra):

@@ -1,7 +1,7 @@
 // Procedural hand-painted textures: brush blotches, wavering ink contour lines, worn edges. No image files.
 import * as THREE from 'three';
-import {rng,rgba,dark,light,mix,lerp} from './util.js';
-const cache=new Map(),INK='#2a1420';
+import {rng,rgba,dark,light,mix,lerp,slab} from './util.js';
+const cache=new Map(),INK='#2a1420',FONT=slab('"Superclarendon","Rockwell","Georgia"');
 function board(size,seed,draw){
  const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');
  g.lineCap='round';g.lineJoin='round';draw(g,size,rng(seed));return c}
@@ -64,8 +64,8 @@ export function sign(text,bg='#f3e3bd',ink='#3a1a1e',w=1024,h=512){
  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),r=rng(text+bg);g.fillStyle=bg;g.fillRect(0,0,w,h);blotch(g,w,r,[light(bg,.5),dark(bg,.3)],30,w*.13);
  g.strokeStyle=ink;g.lineWidth=h*.025;g.strokeRect(h*.06,h*.06,w-h*.12,h-h*.12);
  const words=String(text).toUpperCase().split(/\s+/).filter(Boolean),lines=[];const per=Math.max(1,Math.ceil(words.length/Math.min(3,Math.ceil(words.join(' ').length/13))));for(let i=0;i<words.length;i+=per)lines.push(words.slice(i,i+per).join(' '));
- let f=h*.62/Math.max(1,lines.length*.9);g.font=`900 ${f}px "Superclarendon","Rockwell","Georgia"`;const m=Math.max(1,...lines.map(l=>g.measureText(l).width));f*=Math.min(1,w*.82/m);
- g.font=`900 ${f}px "Superclarendon","Rockwell","Georgia"`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=ink;lines.forEach((l,i)=>g.fillText(l,w/2,h/2+(i-(lines.length-1)/2)*f*1.06));
+ let f=h*.62/Math.max(1,lines.length*.9);g.font=`900 ${f}px ${FONT}`;const m=Math.max(1,...lines.map(l=>g.measureText(l).width));f*=Math.min(1,w*.82/m);
+ g.font=`900 ${f}px ${FONT}`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=ink;lines.forEach((l,i)=>g.fillText(l,w/2,h/2+(i-(lines.length-1)/2)*f*1.06));
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return new THREE.MeshLambertMaterial({map:t})}
 export function sky(o){
  const c=document.createElement('canvas');c.width=2048;c.height=1024;const g=c.getContext('2d'),r=rng(JSON.stringify(o));

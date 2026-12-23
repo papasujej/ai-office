@@ -7,7 +7,7 @@ from .room import *
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 AGENT='Review & Revision Director'
 def grey(f,w,h,fps=10):
-    r=subprocess.run(['ffmpeg','-v','error','-i',str(f),'-vf',f'fps={fps},scale={w}:{h}','-pix_fmt','gray','-f','rawvideo','-'],capture_output=True)
+    r=subprocess.run(command(['ffmpeg','-v','error','-i',f,'-vf',f'fps={fps},scale={w}:{h}','-pix_fmt','gray','-f','rawvideo','-']),capture_output=True,**host.flags())
     if r.returncode:raise Blocked('The finished file could not be decoded for review.','Press Retry.')
     return np.frombuffer(r.stdout,np.uint8).reshape(-1,h,w).astype(np.int16)
 def issue(kind,level,text,shot=None,t=None,**x):return dict(kind=kind,level=level,text=text,shot=shot['id'] if shot else None,n=shot['n'] if shot else None,t=round(t if t is not None else shot['start'] if shot else 0,2),**x)
@@ -69,7 +69,7 @@ def glimpses(s,last=False):
     pair=sorted((early,late));return pair+[min(top-.05,max(pair[1]+.05,(pair[1]+top)/2)),top] if last else pair
 def a_len(a):return float(a.get('len') or 0)
 def look(p,ctx,f,tl,out):
-    """Claude looks at frames cut from the finished film. Only asked for clear mistakes."""
+    """The model that writes looks at frames cut from the finished film. Only asked for clear mistakes."""
     times=[];rows=[]
     for s in tl['shots']:
         for t in glimpses(s,s is tl['shots'][-1]):times.append(round(min(tl['duration']-.05,s['start']+t),3));rows.append(s)
@@ -92,7 +92,7 @@ def inspect(p,ctx,tl,cut,folder,eyes=True):
     if not want*.8-2<=T<=want*1.2+2:found.append(issue('length','judge',f'The film runs {T:.0f} seconds. You asked for about {want}.'))
     if tl['shots'][-1]['length']<2.4:found.append(issue('ending','watch',f'The last scene is only {tl["shots"][-1]["length"]:.1f} seconds. Consider holding it longer.',tl['shots'][-1]))
     seen=False
-    if eyes and brain.settings()['look'] and brain.ready():
+    if eyes and brain.settings()['look'] and brain.can_see():
         ctx.note('Looking at frames from every scene',.8,True)
         try:a,f=look(p,ctx,folder/'captioned.mp4',tl,folder);found+=a;facts.update(f);seen=True
         except Blocked as e:found.append(issue('picture','judge',f'The visual check could not run ({e}). Watch the cut yourself.'))

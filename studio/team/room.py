@@ -1,4 +1,4 @@
-"""The writers' room: shared house style, JSON shapes and the flat scene format used when talking to Claude."""
+"""The writers' room: shared house style, JSON shapes and the flat scene format used when talking to the model that writes."""
 from .core import *
 from . import stagecraft as sc
 HOUSE='''You work at a tiny cartoon studio. House style: deadpan micro-stories. A calm narrator speaks over ink-outlined 2D cartoon characters who live in hand-painted 3D sets.
@@ -41,7 +41,7 @@ def shot_shape(spoken):
      props=L(O('id type at',id=S(),type=E(sc.PROPS),at=S(),color=S(),text=S(),scale=NUM(),state=S()),0,3,'only props the set does not already have'),state=L(O('*',prop=S(),is_=S()),0,4,'light or door states that must differ from the last scene'),fx=L(E(sc.V['fx']),0,2),
      lines=L(line,0,4),actions=L(act,1,9),sounds=L(O('name',name=E(sc.SOUNDS),cue=S(),at=NUM()),0,3),transition=E(sc.CUTS,'how this scene begins'),later=YES('true if time has passed since the last scene'),seconds=NUM('minimum length; needed when nobody speaks'),tail=NUM('seconds to hold after the last word'),ending=E(['fade','iris']),music=E(['out','swell']))
 def unflat(f,script=None):
-    """Flat scene from Claude to saved scene data."""
+    """Flat scene from the model to saved scene data."""
     r={k:v for k,v in f.items() if k not in('frame','on','angle','move','tilt','state','lines')};r['camera']={k:f[k] for k in('frame','on','angle','move','tilt') if k in f};r['state']={x['prop']:x.get('is_',x.get('is')) for x in f.get('state') or [] if isinstance(x,dict) and x.get('prop')}
     r['lines']=[dict(who=script[n-1]['who'],text=script[n-1]['text'],**({'feel':script[n-1]['feel']} if script[n-1].get('feel') else {})) for n in f.get('lines') or [] if isinstance(n,int) and 0<n<=len(script)] if script else f.get('lines') or []
     return r
