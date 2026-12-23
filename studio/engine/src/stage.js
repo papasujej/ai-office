@@ -6,7 +6,7 @@ import {glow} from './kit.js';
 import {sky,texture} from './paint.js';
 import {Rig,REGION,DIMS,rest,faceOf,mixFace} from './toon.js';
 import {Fx,BURSTS} from './fx.js';
-import {clamp,lerp,smooth,outExpo,outCubic,back,pulse,noise,hash,seedOf,lightLevel} from './util.js';
+import {clamp,lerp,smooth,outExpo,outCubic,back,pulse,noise,hash,seedOf,lightLevel,warm} from './util.js';
 const LENS=36,V=(...a)=>new THREE.Vector3(...a),sets=new Map(),skies=new Map(),D2R=Math.PI/180;
 const cardId=new Map();
 function idMat(map,who){return new THREE.ShaderMaterial({uniforms:{map:{value:map},who:{value:who}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform sampler2D map;uniform float who;void main(){if(texture2D(map,v).a<.5)discard;gl_FragColor=vec4(who,.5,1.,.5);}',side:THREE.DoubleSide})}
@@ -17,9 +17,9 @@ export class Actor{
   this.acts=shot.actions.filter(a=>a.who===id).sort((a,b)=>a.t-b.t);this.words=(shot.words||[]).filter(w=>w.who===id);this.H=(DIMS[def.species].leg+DIMS[def.species].bh+DIMS[def.species].hh*.92)*this.size;if(def.species==='bug')this.H=1.0*this.size;
   this.canvas=document.createElement('canvas');this.g=this.canvas.getContext('2d');const w=REGION.x1-REGION.x0,h=REGION.y1-REGION.y0,geo=new THREE.PlaneGeometry(w,h);geo.translate((REGION.x0+REGION.x1)/2,(REGION.y0+REGION.y1)/2,0);
   this.mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({transparent:true,alphaTest:.04,side:THREE.DoubleSide,fog:true}));this.mesh.layers.set(1);this.mesh.scale.setScalar(this.size);this.mesh.castShadow=def.species!=='bug';
-  if(this.acts.some(a=>a.do==='gag')){const c=document.createElement('canvas');c.width=c.height=420;this.gg=c.getContext('2d');this.gt=new THREE.CanvasTexture(c);this.gt.colorSpace=THREE.SRGBColorSpace;this.gm=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:this.gt,transparent:true,depthWrite:false,fog:false}));this.gm.material.color.setScalar(1.15);this.gm.layers.set(2);this.gm.renderOrder=6;stage.scene.add(this.gm)}
+  if(this.acts.some(a=>a.do==='gag')){const c=document.createElement('canvas');c.width=c.height=420;this.gg=c.getContext('2d');this.gt=new THREE.CanvasTexture(c);this.gt.colorSpace=THREE.SRGBColorSpace;warm(this.gt);this.gm=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:this.gt,transparent:true,depthWrite:false,fog:false}));this.gm.material.color.setScalar(1.15);this.gm.layers.set(2);this.gm.renderOrder=6;stage.scene.add(this.gm)}
   if(def.species==='bug'){this.halo=glow(def.accent||'#d8ff6a',1.5);this.point=new THREE.PointLight(def.accent||'#d8ff6a',0,3,1.6);stage.scene.add(this.halo,this.point)}stage.scene.add(this.mesh)}
- resize(ppu){if(this.ppu===ppu)return;this.ppu=ppu;this.canvas.width=Math.ceil((REGION.x1-REGION.x0)*ppu);this.canvas.height=Math.ceil((REGION.y1-REGION.y0)*ppu);this.tex?.dispose();const t=this.tex=new THREE.CanvasTexture(this.canvas);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.anisotropy=4;
+ resize(ppu){if(this.ppu===ppu)return;this.ppu=ppu;this.canvas.width=Math.ceil((REGION.x1-REGION.x0)*ppu);this.canvas.height=Math.ceil((REGION.y1-REGION.y0)*ppu);this.tex?.dispose();const t=this.tex=new THREE.CanvasTexture(this.canvas);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.anisotropy=4;warm(t);
   const m=this.mesh.material;m.map=t;m.needsUpdate=true;this.idm?.dispose();this.idm=idMat(t,(this.index+1)/16);this.mesh.customDepthMaterial?.dispose();this.mesh.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:t,alphaTest:.5,side:THREE.DoubleSide});this.basic=m}
  // Position only: no gaze or hands, so targets can refer to each other without recursion.
  place(t){let p=this.stage.mark(this.c.at,this)||V(0,0,0),travel=0,dir=0,hop=0,kind=null,ph=0,rise=0;const bug=this.def.species==='bug';

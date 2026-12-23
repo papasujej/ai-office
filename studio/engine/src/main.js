@@ -8,9 +8,9 @@ import {FACES,Rig,rest,faceOf,DIMS,REGION} from './toon.js';
 import {texture} from './paint.js';
 import {ITEMS} from './items.js';
 import {AMBIENT,BURSTS} from './fx.js';
-import {PATTERNS,slab,plain} from './util.js';
+import {PATTERNS,slab,plain,gpu,warm} from './util.js';
 const canvas=document.getElementById('stage'),r=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);
+r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);gpu.r=r;
 const post=new Post(r),hc=document.createElement('canvas'),hg=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc);ht.colorSpace=THREE.NoColorSpace;
 let scene=null,stage=null,at=-1,W=540,H=960,SS=1,errors=[];
 addEventListener('error',e=>errors.push(String(e.message)));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));canvas.addEventListener('webglcontextlost',()=>errors.push('WebGL context lost'));
@@ -18,7 +18,7 @@ const D=window.DirectorTimeline={
  get duration(){return scene?.duration||0},get errors(){return errors.concat(r.info.programs?.filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.diagnostics.programLog)||[])},get scene(){return scene},
  gpu(){const g=r.getContext(),e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'unknown'},
  vocabulary(){return{sets:Object.fromEntries(SETS.map(n=>{const s=buildSet(n);for(const p of Object.values(s.props))p.apply(0,[],()=>null);s.g.updateMatrixWorld(true);const r3=v=>v.map(x=>+x.toFixed(2));return[n,{marks:Object.fromEntries(Object.entries(s.marks).map(([k,v])=>[k,r3(v)])),props:Object.fromEntries(Object.entries(s.props).map(([k,p])=>[k,{type:p.type,at:r3(p.world().toArray()),radius:+p.radius.toFixed(2)}]))}]})),lights:Object.keys(LIGHTS),props:PROPS,kinds:Object.fromEntries(PROPS.map(n=>{const p=makeProp('x',n);return[n,{anchor:p.anchor.toArray().map(x=>+x.toFixed(2)),radius:p.radius}]})),items:ITEMS,faces:FACES,fx:AMBIENT,bursts:BURSTS,patterns:Object.fromEntries(Object.entries(PATTERNS).map(([k,p])=>[k,{seconds:+p.seq.reduce((a,b)=>a+b,0).toFixed(2),repeats:p.loop,seq:p.seq}]))}},
- size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();if(stage){stage.prep=false}},
+ size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();ht.needsUpdate=true;warm(ht);if(stage){stage.prep=false}},
  load(s){scene=s;if(stage){stage.free();stage=null}at=-1;errors=[];return s.duration},
  setTime(t,o={}){
   if(!scene)return;t=Math.max(0,Math.min(t,scene.duration-1e-4));let i=scene.shots.findIndex(s=>t>=s.start-1e-6&&t<s.end-1e-6);if(i<0)i=scene.shots.length-1;const s=scene.shots[i];

@@ -31,3 +31,6 @@ export function lightLevel(name,e){
  e%=total;let on=true;
  for(const d of p.seq){if(e<d){return on?smooth(e/.05)*(.35+.65*smooth((d-e)/.05)):.02+.4*Math.exp(-e*16)}e-=d;on=!on}
  return 0}
+// Chrome on Windows processes the first upload of a canvas slightly differently from every later one, which showed as softer edges on the first
+// frame of a scene. Sending each canvas that is redrawn over time once before it is used makes all frames the same.
+export const gpu={r:null},warm=t=>{gpu.r?.initTexture(t);return t};
