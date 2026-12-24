@@ -1,1 +1,1 @@
-export default {base:'./',logLevel:'warn',build:{outDir:'dist',emptyOutDir:true,chunkSizeWarningLimit:2000,assetsInlineLimit:0}}
+export default {base:'./',logLevel:'warn',publicDir:'fonts',build:{outDir:'dist',emptyOutDir:true,chunkSizeWarningLimit:4000,assetsInlineLimit:0}}

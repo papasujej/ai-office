@@ -1,0 +1,13 @@
+#!/bin/bash
+# AI Office, launcher for the Mac. "open" starts the local service if needed and opens the page, "stop" ends it. "serve" is what launchd runs.
+set -eu
+cd "$(dirname "$0")"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
+py=.venv/bin/python
+[ -x "$py" ] || { echo 'Double-click "Set up AI Office.command" first.'; exit 1; }
+case "${1:-open}" in
+ serve) exec "$py" -B server.py ;;
+ open|stop) exec "$py" -B launch.py "${@:-open}" ;;
+ *) echo 'Use open, stop or serve'; exit 2;;
+esac

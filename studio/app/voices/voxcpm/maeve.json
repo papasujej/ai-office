@@ -1,0 +1,14 @@
+{
+ "engine": "VoxCPM2",
+ "weights": "8bit",
+ "repo": "mlx-community/VoxCPM2-8bit",
+ "revision": "d52725898a0675703f7f9ddc5a4d1a3cdbb99032",
+ "fingerprint": "c07c59aca742fe8f",
+ "made": "design",
+ "description": "Irish woman in her fifties. Warm, bright, slightly husky voice with a musical lilt. Lively pace, mischievous, leaning in for the spooky parts and chuckling at the silly ones. Sharing good gossip with a neighbour at the kitchen table.",
+ "text": "Okay, listen. There's a lighthouse on our street, and it only blinks when somebody tells a lie! I laughed out loud... and it blinked. Then, very quietly, the door behind me opened. And nobody was there.",
+ "seed": 21,
+ "tries": 1,
+ "seconds": 13.05,
+ "sha256": "8e4f238b3ba80cc12cb29e94eab17df16cc7f6cec300fb802503432148378ee2"
+}

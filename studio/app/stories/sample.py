@@ -1,0 +1,15 @@
+"""A very short original story for trying the studio. It uses the same format as the real story library, and only the main street."""
+def _c(words,mood,shot,acts,camera,light='day',**x):return dict(words=words,mood=mood,speaker=x.pop('speaker',None),set='mainstreet',light=light,shot=shot,acts=acts,props=x.pop('props',[]),camera=camera,fx=x.pop('fx',[]),burst=x.pop('burst',[]),sound=x.pop('sound',''),**x)
+def _k(on,size,angle='front',drift='push'):return {'on':on,'size':size,'from':angle,'drift':drift}
+_a=lambda who,do,**x:dict(who=who,do=do,**x)
+FILMS=[dict(id='test_bell',shape='A short test',shape_id='test',world='a small town street',premise='A town pays for a bell that will not ring, until the quietest person in the street finds out why.',
+ titles=[dict(title='The Bell That Would Not Ring',hook='This town paid for a bell that never rang.'),dict(title='One Silent Bell',hook='A brand new bell, and not one sound.'),dict(title='Why Was the Bell Quiet?',hook='Everybody hit this bell, and nobody heard it.')],
+ recommended=dict(index=0,reason='It names the thing and the problem in one picture.'),slots=dict(hero=dict(kind='text',options=['Mabel','Rosa','Inez'])),chosen=dict(hero='Mabel'),
+ cast=dict(hero=dict(name='{hero}',role='street sweeper',outfit=dict(outfit='overalls',top='#2f6fb0',pants='#3a4a6b',hat='straw',hairStyle='bun',hair='#7a4a2a')),mayor=dict(name='Mayor Pell',role='the mayor',outfit=dict(outfit='suit',top='#6b2f4a',hat='tophat',moustache='#d8d8d8'))),
+ planted=dict(thing='the sweeper keeps looking up',pays_off='a nest sits inside the bell'),facts=[],
+ beats=[dict(beat='hook',clauses=[
+   _c('This town paid for a bell that never rang.','curious',1,[_a('mayor','present',to='bell',on_word='bell'),_a('hero','look',to='bell',on_word='never')],[_k(['mayor','bell'],'wide','low_left'),_k(['bell'],'macro','front','orbit_left')],stage=dict(mayor=dict(at='b'),hero=dict(at='c',pose='think')),crowd=dict(n=4,look='town',doing='watch'),props=[dict(id='bell',type='bell',at='a',size=1.6)],fx=['dust']),
+   _c('The mayor hit it. Nothing… not even a clink.','worried',1,[_a('mayor','slam',to='bell',on_word='hit'),_a('bell','shake',on_word='hit'),_a('mayor','scratch',on_word='clink')],[_k(['mayor','bell'],'full','right'),_k(['mayor'],'face')],props=[dict(id='bell',type='bell')],burst=[dict(do='question',at='mayor')])]),
+  dict(beat='twist',clauses=[
+   _c('Then Mabel climbed a crate and looked inside.','calm',2,[_a('hero','walk',to='near',on_word='climbed'),_a('hero','reach',to='bell',on_word='looked')],[_k(['hero','crate'],'wide','high_left'),_k(['hero'],'face','low')],light='sunset',stage=dict(hero=dict(at='c'),mayor=dict(at='b')),crowd=None,props=[dict(id='bell',type='bell',at='a',size=1.6),dict(id='crate',type='crate',at='near')]),
+   _c('"Shh! They are asleep."','happy',2,[_a('hero','whisper'),_a('mayor','gasp',on_word='asleep')],[_k(['hero','mayor'],'full','left'),_k(['mayor'],'face','right')],speaker='hero',burst=[dict(do='hearts',at='bell')],props=[dict(id='bell',type='bell')],fx=['birds'])])])]

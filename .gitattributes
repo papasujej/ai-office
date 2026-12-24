@@ -2,5 +2,7 @@
 * text=auto eol=lf
 *.cmd -text
 *.wav binary
+*.mp3 binary
+*.ttf binary
 *.jpg binary
 *.png binary

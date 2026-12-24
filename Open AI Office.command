@@ -1,2 +1,2 @@
 #!/bin/bash
-exec "$(dirname "$0")/studio/studio" open "$@"
+exec "$(dirname "$0")/studio/app/studio" open "$@"

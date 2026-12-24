@@ -1,0 +1,14 @@
+{
+ "engine": "VoxCPM2",
+ "weights": "8bit",
+ "repo": "mlx-community/VoxCPM2-8bit",
+ "revision": "d52725898a0675703f7f9ddc5a4d1a3cdbb99032",
+ "fingerprint": "c07c59aca742fe8f",
+ "made": "design",
+ "description": "American man, about thirty. Light, bright tenor, warm and a little raspy. Quick, curious and funny, the voice swinging from low and sly to high and amazed. Telling friends a wild story around a campfire, relaxed, with natural breaths and a grin.",
+ "text": "Okay, listen. There's a lighthouse on our street, and it only blinks when somebody tells a lie! I laughed out loud... and it blinked. Then, very quietly, the door behind me opened. And nobody was there.",
+ "seed": 7,
+ "tries": 1,
+ "seconds": 10.56,
+ "sha256": "ceba5a23d597288861761d8f8df2b9c0a9051554e03a3d836f4923cb1ee2d34a"
+}

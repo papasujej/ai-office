@@ -4,12 +4,12 @@ setlocal EnableExtensions DisableDelayedExpansion
 title AI Office
 cd /d "%~dp0" 2>nul
 if errorlevel 1 goto nofolder
-if not exist "studio\launch.py" goto unpack
-if not exist "studio\.venv\Scripts\python.exe" goto setup
+if not exist "studio\app\launch.py" goto unpack
+if not exist "studio\app\.venv\Scripts\python.exe" goto setup
 set "PYTHONPATH="
 set "PYTHONHOME="
 set "PYTHONUTF8=1"
-"studio\.venv\Scripts\python.exe" -B studio\launch.py open %*
+"studio\app\.venv\Scripts\python.exe" -B studio\app\launch.py open %*
 if not "%errorlevel%"=="0" goto failed
 exit /b 0
 :setup

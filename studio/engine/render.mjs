@@ -3,7 +3,7 @@ import http from 'node:http';import fs from 'node:fs';import os from 'node:os';i
 import {chromium} from 'playwright-core';
 const here=path.dirname(fileURLToPath(import.meta.url)),job=JSON.parse(fs.readFileSync(process.argv[2],'utf8')),say=o=>process.stdout.write(JSON.stringify(o)+'\n');
 const win=process.platform==='win32',mac=process.platform==='darwin',soft=job.gpu==='software',wait=mac&&!soft?30000:180000,threads=String(mac?6:Math.max(1,Math.min(6,os.cpus().length||4))),pause=ms=>new Promise(k=>setTimeout(k,ms));
-const token=crypto.randomBytes(16).toString('hex'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css'},dist=path.join(here,'dist');
+const token=crypto.randomBytes(16).toString('hex'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css'},dist=process.env.ENGINE_DIST||path.join(here,'dist');
 let sink=null,fail=null,browser,ff,queue=Promise.resolve();
 const server=http.createServer((q,s)=>{let f='',ok=false;try{f=path.join(dist,path.normalize(q.url==='/'?'index.html':decodeURIComponent(q.url.split('?')[0])));ok=f.startsWith(dist+path.sep)&&fs.statSync(f).isFile()}catch{}if(!ok){s.writeHead(204);return s.end()}
  s.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(s)});

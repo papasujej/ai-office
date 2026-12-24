@@ -1,55 +1,54 @@
+// The page the renderer talks to: load a film, show any moment of it, check a shot, draw a character sheet, stream frames.
 import * as THREE from 'three';
-import {Stage} from './stage.js';
+import {Stage,getSet,freeSet} from './world.js';
 import {Post} from './post.js';
-import {caption,label,cover} from './letters.js';
-import {SETS,LIGHTS,buildSet} from './sets.js';
-import {PROPS,makeProp} from './props.js';
-import {FACES,Rig,rest,faceOf,DIMS,REGION} from './toon.js';
-import {texture} from './paint.js';
-import {ITEMS} from './items.js';
+import {caption,cover} from './text.js';
+import {SETS} from './sets/index.js';
+import {PROPS,makeProp} from './props/index.js';
+import {LIGHTS} from './light.js';
+import {SURFACES,PRINTS,FONTS,signCanvas} from './paint.js';
 import {AMBIENT,BURSTS} from './fx.js';
-import {PATTERNS,slab,plain,gpu,warm} from './util.js';
+import {VERBS} from './actor.js';
+import {MOODS} from './moves.js';
+import {SIZES,ANGLES,DRIFTS,TRANSITIONS} from './camera.js';
+import {act,rick,LOOK_NAMES} from './rick.js';
+import {clamp,smooth,gpu,warm} from './util.js';
 const canvas=document.getElementById('stage'),r=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
 r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);gpu.r=r;
 const post=new Post(r),hc=document.createElement('canvas'),hg=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc);ht.colorSpace=THREE.NoColorSpace;
-let scene=null,stage=null,at=-1,W=540,H=960,SS=1,errors=[];
-addEventListener('error',e=>errors.push(String(e.message)));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));canvas.addEventListener('webglcontextlost',()=>errors.push('WebGL context lost'));
+let film=null,live=new Map(),W=540,H=960,SS=1,errors=[];
+addEventListener('error',e=>errors.push(String(e.message)));addEventListener('unhandledrejection',e=>errors.push(String(e.reason?.stack||e.reason).slice(0,500)));canvas.addEventListener('webglcontextlost',()=>errors.push('WebGL context lost'));
+const MODE={dissolve:1,wipe:2,iris:3},BLEND={dissolve:.45,wipe:.42,iris:.5};
+const stage=(i,keep)=>{let s=live.get(i);if(!s){for(const[k,q]of live)if(!keep.includes(k)){q.free();live.delete(k)}s=new Stage(film.shots[i],film);live.set(i,s)}return s};
+const ACTS=['walk','run','sneak','enter','exit','face','look','say','shout','point','reach','grab','put','give','throw','slam','knock','press','push','pull','bonk','sit','stand','fall','faint','lie','getup','turn_away','turn_back','spin','pop','hide',...Object.keys(VERBS)];
 const D=window.DirectorTimeline={
- get duration(){return scene?.duration||0},get errors(){return errors.concat(r.info.programs?.filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.diagnostics.programLog)||[])},get scene(){return scene},
+ get duration(){return film?.duration||0},get scene(){return film},get errors(){return errors.concat(r.info.programs?.filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.diagnostics.programLog)||[])},
  gpu(){const g=r.getContext(),e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'unknown'},
- vocabulary(){return{sets:Object.fromEntries(SETS.map(n=>{const s=buildSet(n);for(const p of Object.values(s.props))p.apply(0,[],()=>null);s.g.updateMatrixWorld(true);const r3=v=>v.map(x=>+x.toFixed(2));return[n,{marks:Object.fromEntries(Object.entries(s.marks).map(([k,v])=>[k,r3(v)])),props:Object.fromEntries(Object.entries(s.props).map(([k,p])=>[k,{type:p.type,at:r3(p.world().toArray()),radius:+p.radius.toFixed(2)}]))}]})),lights:Object.keys(LIGHTS),props:PROPS,kinds:Object.fromEntries(PROPS.map(n=>{const p=makeProp('x',n);return[n,{anchor:p.anchor.toArray().map(x=>+x.toFixed(2)),radius:p.radius}]})),items:ITEMS,faces:FACES,fx:AMBIENT,bursts:BURSTS,patterns:Object.fromEntries(Object.entries(PATTERNS).map(([k,p])=>[k,{seconds:+p.seq.reduce((a,b)=>a+b,0).toFixed(2),repeats:p.loop,seq:p.seq}]))}},
- size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();ht.needsUpdate=true;warm(ht);if(stage){stage.prep=false}},
- load(s){scene=s;if(stage){stage.free();stage=null}at=-1;errors=[];return s.duration},
- setTime(t,o={}){
-  if(!scene)return;t=Math.max(0,Math.min(t,scene.duration-1e-4));let i=scene.shots.findIndex(s=>t>=s.start-1e-6&&t<s.end-1e-6);if(i<0)i=scene.shots.length-1;const s=scene.shots[i];
-  if(i!==at){stage?.free();stage=new Stage(s,scene.cast);at=i}
-  const lt=t-s.start,q=stage.update(lt,W,H,(s.offset??s.start)+lt);let hud=null;
-  const paint=()=>{if(!hud){hg.setTransform(1,0,0,1,0,0);hg.clearRect(0,0,W,H);hud=ht}};
-  for(const a of stage.labels){const e=lt-a.t,d=a.for||1.8;if(e<0||e>d)continue;const p=stage.screen(a.target,lt,W,H);if(p){paint();label(hg,W,H,a.text,p[0],p[1],Math.min(e/.2,(d-e)/.12),e)}}
-  if(o.cover){paint();cover(hg,W,H,o.cover)}if(o.captions&&scene.cues?.length){paint();caption(hg,W,H,scene.cues,t)}
-  if(hud)ht.needsUpdate=true;post.render(stage.scene,stage.cam,{...q,hud,flip:o.flip?1:0,seed:Math.round(lt*12)%7,cards:b=>stage.cards(b)})},
- // Storyboard check: is every figure in frame, uncropped and not hidden behind scenery?
- report(i,times){const s=scene.shots[i],out=[];for(const lt of times){D.setTime(s.start+lt);const b=stage.boxes(lt),px=new Uint8Array(4),row={t:lt,cast:{},focus:{},reach:{},clear:{}};for(const a of Object.values(stage.actors))if(a.gap!==null)row.reach[a.id]=+a.gap.toFixed(3);
-   for(const id in b){const q=b[id],w=q.x1-q.x0,h=q.y1-q.y0,ix=Math.max(0,Math.min(1,q.x1)-Math.max(0,q.x0)),iy=Math.max(0,Math.min(1,q.y1)-Math.max(0,q.y0));let seen=false;if(!q.behind&&q.head[0]>0&&q.head[0]<1&&q.head[1]>0&&q.head[1]<1){for(const[dx,dy]of[[0,0],[-.02,0],[.02,0],[0,.015]]){r.readRenderTargetPixels(post.g,Math.floor(Math.min(.999,Math.max(0,q.head[0]+dx))*post.W),Math.floor((1-Math.min(.999,Math.max(.001,q.head[1]+dy)))*post.H),1,1,px);if(px[3]>90&&px[3]<170&&Math.round(px[0]/255*16)===q.id)seen=true}}
-    let vis=0,all=0;for(const[x,y]of q.body){if(q.behind||x<=0||x>=1||y<=0||y>=1)continue;all++;r.readRenderTargetPixels(post.g,Math.floor(x*post.W),Math.floor((1-y)*post.H),1,1,px);if(px[3]>90&&px[3]<170&&Math.round(px[0]/255*16)===q.id)vis++}
-    row.cast[id]={box:[q.x0,q.y0,q.x1,q.y1].map(v=>+v.toFixed(3)),inside:+(ix*iy/Math.max(1e-6,w*h)).toFixed(3),head:seen,body:all?+(vis/all).toFixed(2):null,shown:q.shown}}
-   for(const n of[].concat(s.camera.on||[])){if(b[n])continue;const p=stage.target(n,lt,stage.cam,false);if(p){const far=p.distanceTo(stage.cam.position);p.project(stage.cam);const x=(p.x+1)/2,y=(1-p.y)/2;row.focus[n]=[+x.toFixed(3),+y.toFixed(3)];if(stage.props[n]){let c=stage.blockers(n);if(x>0&&x<1&&y>0&&y<1){r.readRenderTargetPixels(post.g,Math.floor(x*post.W),Math.floor((1-y)*post.H),1,1,px);const who=Math.round(px[0]/255*16);if(px[3]>90&&px[3]<170&&Object.values(b).some(q=>q.id===who&&q.depth<far-.05))c=Math.min(c,.3)}row.clear[n]=+c.toFixed(2)}}}
-   row.lit=Object.fromEntries([...Object.values(stage.props).filter(p=>p.light&&p.g.visible).map(p=>[p.id,+(p.lv??1).toFixed(2)]),...Object.values(stage.actors).filter(a=>a.point).map(a=>[a.id,+a.glowAt(lt).toFixed(2)])]);const far=stage.view(lt,W/H).dist,ray=stage.blockers();row.near=+ray(Math.max(.4,far*.42)).toFixed(2);row.front=+ray(Math.max(.4,far*.8),true).toFixed(2);out.push(row)}return out},
- // Reusable model sheet: turnaround, proportions, palette and expressions for one character.
- async sheet(def,name){const c=document.createElement('canvas');c.width=1600;c.height=1000;const g=c.getContext('2d'),rig=new Rig(def),bug=def.species==='bug';g.fillStyle=g.createPattern(texture('plaster','#e9d9b4').map.image,'repeat');g.fillRect(0,0,1600,1000);
-  const put=(fn,x,y,ppu,crop)=>{const k=document.createElement('canvas');k.width=Math.ceil((REGION.x1-REGION.x0)*ppu);k.height=Math.ceil((REGION.y1-REGION.y0)*ppu);const s=rest(def);s.rim={side:-1,k:.3,color:'#fff2d0'};s.glow=bug?.8:0;s.wing=.8;fn(s);rig.draw(k.getContext('2d'),s,ppu);g.save();if(crop){g.beginPath();g.arc(x,y,crop,0,7);g.fillStyle='rgba(255,250,236,.75)';g.fill();g.clip()}const cy=bug?.55:DIMS[def.species].leg+DIMS[def.species].bh+DIMS[def.species].hh*.5;g.drawImage(k,x+REGION.x0*ppu,crop?y+(cy-REGION.y1)*ppu:y-REGION.y1*ppu);g.restore()};
-  g.strokeStyle='rgba(38,19,15,.35)';g.lineWidth=3;g.beginPath();g.moveTo(40,800);g.lineTo(860,800);g.stroke();
-  [[0,'front'],[.75,'front'],[.2,'back']].forEach(([t,v],i)=>put(s=>{s.turn=t;s.view=v},160+i*270,800,bug?400:370));
-  FACES.forEach((f,i)=>put(s=>{s.face=faceOf(f);s.turn=.15},975+(i%4)*165,120+Math.floor(i/4)*178,bug?180:160,62));
-  g.font='600 20px '+plain('"Avenir Next",sans-serif');g.textAlign='center';g.fillStyle='#26130f';FACES.forEach((f,i)=>g.fillText(f,975+(i%4)*165,206+Math.floor(i/4)*178));
-  g.textAlign='left';g.font='900 54px '+slab('"Superclarendon","Rockwell",serif');g.fillText(name||'',50,90);['head','body','accent','limb','hairColor','hatColor'].forEach((k,i)=>{if(!def[k])return;g.fillStyle=def[k];g.strokeStyle='#26130f';g.lineWidth=4;g.beginPath();g.roundRect(920+i*108,810,84,84,12);g.fill();g.stroke();g.fillStyle='#26130f';g.font='600 16px '+plain('"Avenir Next",sans-serif');g.fillText(k.replace('Color',''),922+i*108,922)});
-  await D.send(g.getImageData(0,0,1600,1000).data)},
- // Frames leave over one local socket. At most two are in flight, so rendering overlaps encoding without piling up memory.
+ vocabulary(only){const r3=v=>v.toArray().map(x=>+x.toFixed(2)),sets={};for(const n of only||Object.keys(SETS)){const s=getSet(n);sets[n]={doc:SETS[n].doc||'',indoor:!!SETS[n].indoor,signs:SETS[n].signs||{},marks:Object.fromEntries(Object.entries(s.marks).map(([k,m])=>[k,{at:r3(m.p),...(m.yaw?{yaw:m.yaw}:{}),...(m.seat?{seat:m.seat}:{})}])),props:Object.fromEntries(Object.entries(s.props).map(([k,p])=>[k,{type:p.type,at:r3(p.world()),radius:+p.radius.toFixed(2)}]))};freeSet(s)}
+  return{sets,lights:Object.keys(LIGHTS),props:Object.fromEntries(Object.entries(PROPS).map(([n,d])=>{const p=makeProp('x',n);return[n,{doc:d.doc||'',radius:+p.radius.toFixed(2),top:p.top}]})),acts:[...new Set(ACTS)],faces:LOOK_NAMES,moods:Object.keys(MOODS),fx:AMBIENT,bursts:BURSTS,camera:{sizes:Object.keys(SIZES),angles:Object.keys(ANGLES),drifts:DRIFTS,transitions:TRANSITIONS},surfaces:SURFACES,prints:PRINTS,fonts:Object.keys(FONTS)}},
+ size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();ht.needsUpdate=true;warm(ht);for(const s of live.values())s.prep=false},
+ load(f){film=f;film.warn=[];for(const s of live.values())s.free();live=new Map();errors=[];return f.duration},
+ get warnings(){return film?.warn||[]},
+ setTime(t,o={}){if(!film)return;t=clamp(t,0,film.duration-1e-4);let i=film.shots.findIndex(s=>t>=s.start-1e-6&&t<s.end-1e-6);if(i<0)i=film.shots.length-1;const s=film.shots[i],lt=t-s.start,mode=MODE[s.in?.kind],len=s.in?.for||BLEND[s.in?.kind]||0,mixing=i>0&&mode&&lt<len,abs=q=>q.offset??q.start;let mix=null;
+  if(mixing){const p=film.shots[i-1],P=stage(i-1,[i-1,i]),q=P.update(p.end-p.start+lt,W,H,abs(p)+p.end-p.start+lt);post.render(q,{seed:Math.round(lt*12)%7,toOld:1});mix={mode,k:s.in.kind==='dissolve'?smooth(lt/len):lt/len,dir:s.in.dir||1}}
+  const st=stage(i,mixing?[i-1,i]:[i]),q=st.update(lt,W,H,abs(s)+lt);let hud=null;if(o.cover||o.captions&&film.cues?.length){hg.setTransform(1,0,0,1,0,0);hg.clearRect(0,0,W,H);hud=ht;if(o.cover)cover(hg,W,H,o.cover);else caption(hg,W,H,film.cues,t);ht.needsUpdate=true}
+  post.render(q,{hud,flip:o.flip?1:0,seed:Math.round(lt*12)%7,mix});D.current=st;return st},
+ // What the camera really sees at given moments: people cropped, hidden or tiny, blocked lens, flat or dark picture.
+ report(i,times){const s=film.shots[i],out=[],px=new Uint8Array(4),ray=new THREE.Raycaster(),buf=new Uint8Array(W*H*4),g=r.getContext();for(const lt of times){const S=D.setTime(s.start+lt),c=S.cam,row={t:+lt.toFixed(2),cast:{},seen:0};
+   for(const a of Object.values(S.actors)){const q=a.at(lt,c),dot=(n)=>{const p=q.R[n];if(!p)return null;const v=new THREE.Vector3(p[0]*.00225,-p[1]*.00225,.02).applyMatrix4(q.M);const behind=v.clone().sub(c.position).dot(c.getWorldDirection(new THREE.Vector3()))<.1;v.project(c);return[(v.x+1)/2,(1-v.y)/2,behind]};const h=dot('head'),b=dot('hip')||h,cr=dot('crown')||h;if(!q.vis||!h)continue;const inside=p=>!p[2]&&p[0]>0&&p[0]<1&&p[1]>0&&p[1]<1;let seen=false;if(inside(h))for(const[dx,dy]of[[0,0],[.02,0],[-.02,0],[0,.012]]){r.readRenderTargetPixels(post.g,Math.floor(clamp(h[0]+dx,0,.999)*post.W),Math.floor(clamp(1-h[1]-dy,0,.999)*post.H),1,1,px);if(px[3]>90&&px[3]<170)seen=true}
+    row.cast[a.id]={head:h.slice(0,2).map(v=>+v.toFixed(3)),top:+cr[1].toFixed(3),in:inside(h),seen,tall:+Math.abs(b[1]-cr[1]).toFixed(3),...(a.c.extra?{extra:1}:{})};if(seen)row.seen++}
+   const q=S.state.pose,dir=q.look.clone().sub(q.pos),dist=dir.length();ray.set(q.pos,dir.normalize());ray.layers.set(0);ray.far=dist;const hit=ray.intersectObject(S.scene,true).find(h=>h.object.visible&&!h.object.isInstancedMesh);row.clear=+((hit?hit.distance:dist)/dist).toFixed(2);const box=S.set.box;if(box)row.wall=S.set.walls.some(w=>w.containsPoint(q.pos));
+   g.readPixels(0,0,W,H,g.RGBA,g.UNSIGNED_BYTE,buf);let L=0,n=0,sd=0,hue=new Array(12).fill(0);for(let k=0;k<buf.length;k+=4*37){const a=buf[k],b=buf[k+1],d=buf[k+2],l=(.3*a+.59*b+.11*d)/255,mx=Math.max(a,b,d),mn=Math.min(a,b,d);L+=l;sd+=l*l;n++;if(mx-mn>46){let h=mx===a?(b-d)/(mx-mn):mx===b?2+(d-a)/(mx-mn):4+(a-b)/(mx-mn);hue[Math.floor(((h+6)%6)*2)]++}}row.bright=+(L/n).toFixed(3);row.contrast=+Math.sqrt(sd/n-(L/n)**2).toFixed(3);row.hues=hue.filter(v=>v>n*.03).length;row.size=+q.need.toFixed(2);out.push(row)}return out},
+ // Character design sheet: turnaround, faces and poses.
+ async sheet(def,name){const c=document.createElement('canvas');c.width=1600;c.height=1000;const g=c.getContext('2d');g.fillStyle='#efe2c6';g.fillRect(0,0,1600,1000);g.fillStyle='#d9c39a';g.fillRect(0,850,1600,150);const put=(x,y,k,o)=>{g.save();g.translate(x,y);g.scale(k,k);act(g,def,{expr:'neutral',L:'hang',R:'hang',weight:1.1,...o});g.restore()};
+  put(170,880,1.05,{expr:'smile',R:'hip'});put(450,880,1.05,{turn:.8,side:1,expr:'think'});put(720,880,1.05,{back:true});['shock','laugh','angry','sad','smirk','scared','think','cry'].forEach((f,i)=>{g.save();g.beginPath();const x=960+(i%4)*165,y=170+Math.floor(i/4)*200;g.arc(x,y,78,0,7);g.fillStyle='#fff8e8';g.fill();g.clip();put(x,y+430*.72,.72,{expr:f,turn:i%2?.3:-.3});g.restore()});
+  put(1010,900,.62,{L:'up',R:'up',expr:'grin'});put(1240,900,.62,{R:'point',L:'hip',expr:'determined',turn:.6});put(1460,900,.62,{L:'hip',R:'hip',expr:'smugsmile'});g.fillStyle='#2a1a1a';g.textAlign='left';g.font='64px "Lilita One"';g.fillText(name||'',48,92);await D.send(g.getImageData(0,0,1600,1000).data)},
+ // Frames leave over one local socket. At most two are in flight, so drawing overlaps encoding without piling up memory.
  connect(url){return new Promise((ok,no)=>{ws=new WebSocket(url);ws.binaryType='arraybuffer';ws.onopen=()=>ok(true);ws.onerror=()=>no(Error('Frame socket failed'));ws.onmessage=()=>{flight--;wake?.()}})},
  async send(b){while(flight>1)await new Promise(k=>wake=k);flight++;ws.send(b)},
- async frame(t,o={}){D.setTime(t,{...o,flip:true});const g=r.getContext(),b=buf(W*H*4);g.readPixels(0,0,W,H,g.RGBA,g.UNSIGNED_BYTE,b);const e=g.getError();if(e)errors.push('WebGL error '+e);await D.send(b)},
+ async frame(t,o={}){D.setTime(t,{...o,flip:true});const g=r.getContext(),b=B&&B.length===W*H*4?B:B=new Uint8Array(W*H*4);g.readPixels(0,0,W,H,g.RGBA,g.UNSIGNED_BYTE,b);const e=g.getError();if(e)errors.push('WebGL error '+e);await D.send(b)},
  async run(t0,n,fps){for(let i=0;i<n;i++)await D.frame(t0+(i+.02)/fps)},
  async flush(){while(flight>0)await new Promise(k=>wake=k)},
- async strip(t,h0,h1){const c=strip(W,h1-h0),g=c.getContext('2d',{willReadFrequently:true});g.clearRect(0,0,c.width,c.height);g.save();caption(g,W,H,scene.cues,t,h0);g.restore();await D.send(g.getImageData(0,0,c.width,c.height).data)}};
-let ws=null,flight=0,wake=null,B=null;const buf=n=>B&&B.length===n?B:B=new Uint8Array(n);let C=null;const strip=(w,h)=>{if(!C||C.width!==w||C.height!==h){C=document.createElement('canvas');C.width=w;C.height=h}return C};
-D.size(W,H,1);await document.fonts.ready;window.engineReady=true;
+ async strip(t,h0,h1){if(!C||C.width!==W||C.height!==h1-h0){C=document.createElement('canvas');C.width=W;C.height=h1-h0}const g=C.getContext('2d',{willReadFrequently:true});g.clearRect(0,0,C.width,C.height);caption(g,W,H,film.cues,t,h0);await D.send(g.getImageData(0,0,C.width,C.height).data)}};
+let ws=null,flight=0,wake=null,B=null,C=null;
+D.size(W,H,1);await document.fonts.load('60px "Lilita One"');await document.fonts.ready;window.engineReady=true;

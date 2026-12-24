@@ -1,6 +1,6 @@
 @echo off
 rem Sets up AI Office inside this folder. Safe to run again: finished steps are skipped.
-rem Programs such as Python are installed only after a clear yes. The work itself is in studio\install.py, which the Mac uses too.
+rem Programs such as Python are installed only after a clear yes. The work itself is in studio\app\install.py, which the Mac uses too.
 setlocal EnableExtensions DisableDelayedExpansion
 title Set up AI Office
 set "AUTO="
@@ -8,8 +8,8 @@ set "AGREED="
 for %%A in (%*) do if /i "%%~A"=="--yes" set "AUTO=1"
 cd /d "%~dp0" 2>nul
 if errorlevel 1 goto nofolder
-if not exist "studio\install.py" goto unpack
-if not exist "studio\team\host.py" goto unpack
+if not exist "studio\app\install.py" goto unpack
+if not exist "studio\app\team\host.py" goto unpack
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" goto arm
 if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" goto arm
 set "PYTHONPATH="
@@ -52,7 +52,7 @@ echo   https://www.python.org/downloads/release/python-31210/
 goto failed
 
 :run
-"%PYEXE%" %PYARG% -B studio\install.py %AGREED% %*
+"%PYEXE%" %PYARG% -B studio\app\install.py %AGREED% %*
 set "CODE=%errorlevel%"
 echo.
 if not defined AUTO pause
