@@ -5,7 +5,7 @@ from team import api,producer as P,stagecraft as sc,skill
 from team.core import *
 old=[m for m in sys.modules if m.split('.')[0] in('anatomy','atlas','atlas_sources','mesh_import','production','soundteam','overlay')]
 ok('No retired engine is loaded',not old,old or 'only the Cartoon skill')
-text=' '.join(f.read_text() for f in [*ROOT.glob('team/*.py'),ROOT/'server.py',*ROOT.glob('web/*.js')])
+text=' '.join(f.read_text(encoding='utf-8') for f in [*ROOT.glob('team/*.py'),ROOT/'server.py',*ROOT.glob('web/*.js')])
 ok('No code path into the old studio',not any(w in text for w in('import anatomy','import atlas','import production','from legacy','legacy/anatomy/engine')))
 pid=film();cast=[dict(id='pip',name='Pip',species='robot',size=1,look={})]
 good=dict(set='porch',light='night',cast=[dict(who='pip',at='center')],lines=[dict(who='narrator',text='It blinked.')],actions=[dict(who='pip',do='look',target='lamp',at=.2)],camera=dict(frame='full',on=['pip'],angle='front',move='push'))
@@ -64,7 +64,7 @@ c,_=s.call('/api',b'{'+b' '*500_000,{});ok('Oversized requests are refused',c==4
 s.stop()
 # the skill file goes missing: the editor must still open, name the gap and offer Retry, and nothing else may render
 gone=d/'moved-away'/'SKILL.md';s=Server(AI_OFFICE_SKILL=str(gone));c,h=s.get('/api/health');ok('Without the skill the studio still opens',c==200 and h['ok'] and not h['skill_ready'])
-c,a=s.get('/api');miss=[i for i in a['skill']['items'] if not i['ok']];ok('The exact missing part is named',len(miss)==1 and str(gone) in miss[0]['fix'],miss and miss[0]['fix'][:120])
+c,a=s.get('/api');miss=[i for i in a['skill']['items'] if not i['ok'] and i['level']=='need'];ok('The exact missing part is named',len(miss)==1 and str(gone) in miss[0]['fix'],miss and miss[0]['fix'][:120])
 c,v=s.get(f'/api/p/{pid}');c,r=s.post(op='approve',id=pid,rev=v['rev'],key=v['approval']['concept_key'])
 for _ in range(400):
     c,v=s.get(f'/api/p/{pid}')
@@ -83,14 +83,17 @@ _ls=[(str(i),'one two three four five six seven',None) for i in range(16)];_ps=_
 _t=_np.arange(24000)/24000;_s=.3*_np.sin(_t*2000);_x=_np.concatenate([_s,_np.zeros(12000),_s,_np.zeros(24000),_s]);_w=[dict(start=a,end=a+1) for a in(0,1.5,3.5)];_c=_vo.split(_x,_w,[1,1,1])
 ok('A reading is cut in the silence between lines and nothing is lost',sum(map(len,_c))==len(_x) and abs(len(_c[0])/24000-1.25)<.06 and abs(len(_c[0])/24000+len(_c[1])/24000-3)<.06,[round(len(c)/24000,2) for c in _c])
 _q=_vo.QWEN;_vo.QWEN=_q/'missing'
-with _vo.Booth(d) as _b:refused('A missing narrator is named and no other voice steps in',lambda:_b.narrate([('k','Hello there.',None)],{'k'},_vo.check(dict(name='nd_alistair'))),_vo.Blocked,'not installed')
+with _vo.Booth(d) as _b:refused('A missing narrator is named and no other voice steps in',lambda:_b.narrate([('k','Hello there.',None)],{'k'},dict(name='nd_alistair',speed=1,pitch=1,fx='')),_vo.Blocked,'not installed')
+refused('A narrator that is not installed cannot be chosen',lambda:_vo.check(dict(name='nd_alistair')),Bad,'not installed')
+ok('Without it, clear local voices audition for the narrator',len(_vo.KINDS['narrator'])>=3 and all(n in _vo.available() for k in _vo.KINDS.values() for n in k) and not set(_vo.available())&set(_vo.NARRATORS),_vo.KINDS['narrator'])
 _vo.QWEN=_q
-ok('New films start with a designed narrator',_vo.KINDS['narrator'][0] in _vo.NARRATORS)
+ok('New films start with a designed narrator where one is installed',(_vo.KINDS['narrator'][0] in _vo.NARRATORS)==_vo.installed(),_vo.KINDS['narrator'])
 # only the person at the keyboard approves
 from team import api as _api,brain as _br
 refused('Nobody else can approve on your behalf',lambda:_api.dispatch(dict(op='approve',id='0'*16,rev=0,key='x',by='delegate')),Exception,'not supported')
 # Claude runs only on the user's own API key, never on a subscription login
 import os as _os
-_k=_br.key;_br.key=lambda:'';_os.environ['ANTHROPIC_API_KEY']='left-over';ok('A key from another tool is never picked up','ANTHROPIC_API_KEY' not in _br.env());_br.configure(claude=True);_st=_br.status(True);ok('Without a saved key Claude is off and says how to add one',not _st['ready'] and 'key' in _st['fix'].lower(),_st['fix'])
-_br.key=lambda:'test-key';ok('The saved key is passed on',_br.env().get('ANTHROPIC_API_KEY')=='test-key');ok('The key never appears in what the page receives','test-key' not in str(_br.status(True))+str(_api.overview()));_br.key=_k
+_k=_br.key;_br.key=lambda:'';_old=_os.environ.get('ANTHROPIC_API_KEY');_os.environ['ANTHROPIC_API_KEY']='left-over';_br.configure(writer='claude');_st=_br.status(True);ok('Without a saved key Claude is off, whatever other tools left behind, and says how to add one',not _st['ready'] and 'key' in _st['fix'].lower(),_st['fix'])
+_os.environ.pop('ANTHROPIC_API_KEY') if _old is None else _os.environ.update(ANTHROPIC_API_KEY=_old)
+_br.key=lambda:'test-key';ok('With a saved key Claude can be asked',_br.status(True)['ready'] and _br.status()['writer']=='claude');ok('The key never appears in what the page receives','test-key' not in str(_br.status(True))+str(_api.overview()));_br.key=_k
 done(d)

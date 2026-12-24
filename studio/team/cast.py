@@ -5,7 +5,7 @@ from .room import *
 AGENT='Character & Continuity Artist'
 KINDS=['man','woman','boy','girl','elder','small','gruff']
 HEX=re.compile('^#[0-9a-fA-F]{6}$')
-# Which controls each kind of character really has. The editor and Claude are only offered these.
+# Which controls each kind of character really has. The editor and the writing model are only offered these.
 SUPPORT=dict(human=['hair','hairColor','hat','hatColor','outfit','extra','eyes'],robot=['hat','hatColor'],animal=['ears','hat','hatColor','outfit','extra'],bug=[])
 PARTS=dict(human='head = skin, body = main clothing, accent = second clothing colour and shoes, limb = sleeves',robot='head = face plate, body = shell, accent = hands, feet and antenna light, limb = joints',animal='head = fur, body = clothing, accent = second clothing colour, limb = arms and legs',bug='head = face, body = shell, accent = glow colour')
 PLAIN=dict(human=dict(head='#fbf0dc',body='#3f9c96',accent='#ee8b3a',limb='#3a211c'),robot=dict(head='#f6e7c6',body='#3f9c96',accent='#ee8b3a',limb='#4a4a55'),animal=dict(head='#e8a35a',body='#4a5aa0',accent='#f3bf3d',limb='#c9803c'),bug=dict(head='#f3e2b8',body='#5a3a2c',accent='#d8ff6a',limb='#3a211c'))
@@ -29,7 +29,7 @@ def look(species,raw,index=0):
     if species=='human':d.setdefault('outfit','shirt')
     return d
 def clean(rows):
-    """Check a cast list from Claude, the editor or the library."""
+    """Check a cast list from the model, the editor or the library."""
     if not isinstance(rows,list) or not 1<=len(rows)<=5:raise Bad('A film needs one to five characters.')
     used=taken();out=[]
     for n,c in enumerate(rows):
@@ -44,8 +44,9 @@ def clean(rows):
 def inputs(p):return [p['idea']['characters'],p['brief'].get('cast')]
 def run(p,ctx):
     """Reused characters keep their saved reference exactly. New ones are designed once and then stay fixed."""
+    from . import storyteller
     kept={c['name'].lower():c for c in p['brief'].get('cast') or []};new=[c for c in p['idea']['characters'] if c['name'].lower() not in kept];made={}
-    if new and brain.ready():
+    if new and brain.on(p):
         ctx.note('Designing the characters',.3,True)
         shape=O('name head body accent limb size voice',name=S(),head=S('#rrggbb'),body=S('#rrggbb'),accent=S('#rrggbb'),limb=S('#rrggbb'),hairColor=S('#rrggbb'),hatColor=S('#rrggbb'),hair=E(sc.LOOKS['hair']),hat=E(sc.LOOKS['hat']),outfit=E(sc.LOOKS['outfit']),extra=E(sc.LOOKS['extra']),ears=E(sc.LOOKS['ears']),eyes=E(sc.LOOKS['eyes']),size=NUM('0.75 to 1.25, 1 is normal for the species'),voice=E(KINDS,'the voice type that suits them'))
         d,_=brain.ask(ctx,AGENT,HOUSE+'\nYou are the Character Artist. Design flat, bold cartoon characters that read at thumbnail size: one strong body colour, one contrasting accent, saturated but not neon. Different characters need clearly different silhouettes and colours.',
@@ -55,7 +56,7 @@ def run(p,ctx):
     for c in p['idea']['characters']:
         k=kept.get(c['name'].lower())
         if k:rows.append(k);continue
-        m=made.get(c['name'].lower(),{});rows.append(dict(name=c['name'],species=c['species'],role=c['role'],nature=c['nature'],size=m.get('size',1),voice=m.get('voice'),look=m))
+        m=made.get(c['name'].lower()) or storyteller.design(p,c);rows.append(dict(name=c['name'],species=c['species'],role=c['role'],nature=c['nature'],size=m.get('size',1),voice=m.get('voice'),look=m))
     rows=clean(rows);sheets(ctx,rows);return dict(cast=rows),f'{", ".join(c["name"] for c in rows)}: reference sheet{"s" if len(rows)>1 else ""} drawn.'
 def sheet_name(c):return f'{c["id"]}-{keyof([skill.stamp(),c["species"],c["size"],c["look"],c["name"]])[:12]}.jpg'
 def sheets(ctx,rows,folder=None):

@@ -1,5 +1,5 @@
 """Voice & Sound Producer. Auditions local voices, records every line, aligns its words and mixes the sound."""
-import math,subprocess,sys
+import math,sys
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 import numpy as np
@@ -10,17 +10,27 @@ AGENT='Voice & Sound Producer'
 # Designed narrators: each is a short reference reading in studio/voices that team/reader.py copies the voice from
 NARRATORS=dict(nd_alistair='documentary',nd_walter='warm',nd_jonah='wry',nd_clara='bedtime')
 SAMPLE='This porch light would not stop blinking. He climbed up and pried off the cover with a screwdriver. Sparks popped, and Bolt jumped back! He flipped the switch once more, and waited. A firefly drifted close, blinking its tail. The porch kept blinking, right on cue.'
-QWEN,READER=ROOT/'models/qwen-tts',ROOT/'.venv-narrator/bin/python'
-def installed():return READER.exists() and (QWEN/'base/model.safetensors').exists() and all((ROOT/'voices'/(n+'.wav')).exists() for n in NARRATORS.values())
+POSSIBLE=host.MAC   # their model runs on Apple's MLX, which exists only for Apple silicon
+QWEN,READER=ROOT/'models/qwen-tts',host.venv_python(ROOT/'.venv-narrator')
+def installed():return POSSIBLE and READER.exists() and (QWEN/'base/model.safetensors').exists() and all((ROOT/'voices'/(n+'.wav')).exists() for n in NARRATORS.values())
 VOICES=dict(nd_alistair='Alistair · British documentary narrator',nd_walter='Walter · warm American storyteller',nd_jonah='Jonah · dry-witted American',nd_clara='Clara · gentle American storyteller',am_michael='Michael · even, dry American',am_puck='Puck · bright, quick American',am_fenrir='Fenrir · big, confident American',am_adam='Adam · low, plain American',am_onyx='Onyx · deep, slow American',am_eric='Eric · light American',am_liam='Liam · young American',am_echo='Echo · soft American',
  bm_george='George · dry British',bm_fable='Fable · storybook British',bm_lewis='Lewis · gravelly British',bm_daniel='Daniel · clear British',
  af_heart='Heart · warm, natural American',af_bella='Bella · lively American',af_nicole='Nicole · hushed American',af_sarah='Sarah · calm American',af_sky='Sky · airy American',af_nova='Nova · crisp American',af_kore='Kore · firm American',bf_emma='Emma · clear British',bf_isabella='Isabella · smooth British',bf_alice='Alice · bright British',bf_lily='Lily · gentle British')
 # pace, loudness, how the line ends, how much of a natural pause is kept
 DELIVERY=dict(curious=(.97,.95,'…',.34),warm=(.9,.95,'.',.36),hushed=(.86,.72,'…',.5),tense=(.9,.86,'…',.5),startled=(1.14,1.22,'!',.2),excited=(1.09,1.15,'!',.24),proud=(.94,1.06,'!',.32),playful=(1.03,1.02,'!',.28),sad=(.84,.82,'…',.46))
-KINDS=dict(narrator=['nd_alistair'],man=['am_michael','am_adam','bm_lewis'],woman=['af_heart','bf_emma','af_sarah'],boy=['am_puck','am_liam','am_eric'],girl=['af_bella','af_sky','bf_lily'],elder=['bm_lewis','bf_isabella','am_onyx'],small=['am_puck','af_sky','am_eric'],gruff=['am_onyx','bm_lewis','am_fenrir'])
+CAST_KINDS=dict(man=['am_michael','am_adam','bm_lewis'],woman=['af_heart','bf_emma','af_sarah'],boy=['am_puck','am_liam','am_eric'],girl=['af_bella','af_sky','bf_lily'],elder=['bm_lewis','bf_isabella','am_onyx'],small=['am_puck','af_sky','am_eric'],gruff=['am_onyx','bm_lewis','am_fenrir'])
+def __getattr__(name):
+    """KINDS is worked out when asked: without the designed narrators, four clear Kokoro voices audition for the part instead."""
+    if name=='KINDS':return dict(narrator=['nd_alistair'] if installed() else ['bm_george','am_michael','af_heart','bm_fable'],**CAST_KINDS)
+    raise AttributeError(name)
+def available():
+    """The voices that can speak on this computer now. VOICES also names the ones an older film may have used."""
+    ok=installed();return {k:v for k,v in VOICES.items() if ok or k not in NARRATORS}
 RATE=24000
+def missing(name):return f'{VOICES[name].split(" ·")[0]} is not installed on {host.HERE}.',(f'Run “{host.SETUP}” again and say yes to the narrator, or choose another voice under Cast.' if POSSIBLE else 'The designed narrators need a Mac with Apple silicon. Choose another voice under Cast.')
 def check(v):
     if not isinstance(v,dict) or v.get('name') not in VOICES:raise Bad('Choose one of the installed voices.')
+    if v['name'] not in available():raise Bad(' '.join(missing(v['name'])))
     r=lambda k,lo,hi,d:round(min(hi,max(lo,float(v.get(k) or d))),2)
     return dict(name=v['name'],speed=r('speed',.7,1.35,1),pitch=r('pitch',.8,1.45,1),fx='robot' if v.get('fx')=='robot' else '')
 def level(x):
@@ -65,7 +75,7 @@ def even(x):
 def bend(x,v):
     """Speed and pitch chosen by the owner, applied to a finished reading."""
     if abs(v['speed']-1)<.01 and abs(v['pitch']-1)<.01:return x
-    r=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','-','-af',f'asetrate={int(RATE*v["pitch"])},aresample={RATE},atempo={v["speed"]/v["pitch"]:.4f}','-f','f32le','-'],input=np.asarray(x,'float32').tobytes(),capture_output=True,check=True);return np.frombuffer(r.stdout,'float32')
+    r=subprocess.run(command(['ffmpeg','-v','error','-f','f32le','-ar',RATE,'-ac','1','-i','-','-af',f'asetrate={int(RATE*v["pitch"])},aresample={RATE},atempo={v["speed"]/v["pitch"]:.4f}','-f','f32le','-']),input=np.asarray(x,'float32').tobytes(),capture_output=True,check=True,**host.flags());return np.frombuffer(r.stdout,'float32')
 def split(x,times,counts):
     """Cut one reading into its lines, in the middle of the quietest stretch between them."""
     h=RATE//100;e=np.sqrt((x[:len(x)//h*h].reshape(-1,h)**2).mean(1));e=np.convolve(e,np.ones(5)/5,'same');cuts=[0];w=0
@@ -88,11 +98,11 @@ class Booth:
     def narrate(self,lines,want,v,note=None,check=lambda:None):
         """A designed narrator reads whole passages twice. The clearer, livelier reading in the right voice is cut into lines."""
         import audio,textkit
-        if not installed():raise Blocked('The narrator voice is not installed.','Run Set up AI Office again and say yes to the narrator, or choose another voice under Cast. Then press Retry.')
+        if not installed():why,fix=missing(v['name']);raise Blocked(why,fix+' Then press Retry.')
         ps=[q for q in passages(lines) if any(l[0] in want for l in q)];reads=[]
         def said(t,feel):s=textkit.to_speech(t)[0].rstrip();return s.rstrip('.')+'!' if feel in('startled','excited') and s.endswith('.') else s
         for i,q in enumerate(ps):reads+=[dict(text=' '.join(said(t,f) for _,t,f in q),out=str(self.dir/f'.read-{i}-{s}.wav'),seed=s) for s in(7,21)]
-        job=dict(model=str(QWEN/'base'),ref=str(ROOT/'voices'/(NARRATORS[v['name']]+'.wav')),ref_text=SAMPLE,reads=reads);err=(self.dir/'.reader.log').open('w+');pr=subprocess.Popen([str(READER),'-I',str(ROOT/'team/reader.py')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True);best={};jobs=[]
+        job=dict(model=str(QWEN/'base'),ref=str(ROOT/'voices'/(NARRATORS[v['name']]+'.wav')),ref_text=SAMPLE,reads=reads);err=(self.dir/'.reader.log').open('w+',encoding='utf-8',errors='replace');pr=subprocess.Popen([str(READER),'-I',str(ROOT/'team/reader.py')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True,encoding='utf-8',**host.flags());best={};jobs=[]
         try:
             pr.stdin.write(json.dumps(job));pr.stdin.close();self.e=self.e or audio.Ears()
             for row in pr.stdout:
@@ -108,11 +118,11 @@ class Booth:
             for j in jobs:check();j.result()
         finally:
             if pr.poll() is None:pr.kill();pr.wait()
-            err.close();(self.dir/'.reader.log').unlink(missing_ok=True)
-            for r in reads:Path(r['out']).unlink(missing_ok=True)
+            err.close();host.drop(self.dir/'.reader.log')
+            for r in reads:host.drop(r['out'])
     def save(self,k,text,v,x):
         import audio
-        y=audio.upsample(np.asarray(x,'float32'));w=self.dir/(k+'.wav');tmp=self.dir/f'.{k}.part.wav';audio.write_wav(tmp,y,48000);os.replace(tmp,w)
+        y=audio.upsample(np.asarray(x,'float32'));w=self.dir/(k+'.wav');tmp=self.dir/f'.{k}.part.wav';audio.write_wav(tmp,y,48000);host.replace(tmp,w)
         return self.pool.submit(self.listen,k,text,v,len(y)/48000)
     def listen(self,k,text,v,sec):
         import audio

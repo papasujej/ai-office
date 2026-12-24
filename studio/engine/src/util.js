@@ -1,3 +1,7 @@
+// Lettering. A Mac keeps its own fonts. Windows has no slab font of its own, so Rockwell is used where Office installed it, then heavy fonts that every Windows 10 and 11 has.
+export const WIN=/Windows/.test(globalThis.navigator?.userAgent||'');
+export const slab=mac=>WIN?'"Rockwell","Rockwell Nova","Segoe UI Black","Arial Black","Georgia",serif':mac;
+export const plain=mac=>WIN?'"Segoe UI","Arial",sans-serif':mac;
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 export const lerp=(a,b,k)=>a+(b-a)*k;
 export const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -27,3 +31,6 @@ export function lightLevel(name,e){
  e%=total;let on=true;
  for(const d of p.seq){if(e<d){return on?smooth(e/.05)*(.35+.65*smooth((d-e)/.05)):.02+.4*Math.exp(-e*16)}e-=d;on=!on}
  return 0}
+// Chrome on Windows processes the first upload of a canvas slightly differently from every later one, which showed as softer edges on the first
+// frame of a scene. Sending each canvas that is redrawn over time once before it is used makes all frames the same.
+export const gpu={r:null},warm=t=>{gpu.r?.initTexture(t);return t};

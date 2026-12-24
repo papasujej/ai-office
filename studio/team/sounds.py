@@ -243,5 +243,5 @@ def mix(tl,cast,folder,voices,out):
         if s.get('music')=='swell':gate[a:b]=1.5
     k=np.ones(R//12)/(R//12);gate=np.convolve(np.pad(gate,(len(k)//2,len(k)-1-len(k)//2),'edge'),k,'valid')[:n]
     y=say[:,None]*1.0+mus[:n]*(gate*(1-.66*duck))[:,None]+eff*(1-.3*duck)[:,None]+ambience(tl)[:n]*1.6
-    y=np.tanh(y*.9)/.9;raw=out.with_name('raw-mix.wav');audio.write_wav(raw,y.astype('float32'),R);m=audio.normalise(raw,out,-14,-1.5);raw.unlink(missing_ok=True)
+    y=np.tanh(y*.9)/.9;raw=out.with_name('raw-mix.wav');audio.write_wav(raw,y.astype('float32'),R);m=audio.normalise(raw,out,-14,-1.5);host.drop(raw)
     return dict(m,effects=len(rows))

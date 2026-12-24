@@ -1,25 +1,12 @@
 #!/bin/bash
-# AI Office launcher. "open" starts the local service if needed and opens the page. "serve" is what launchd runs.
+# AI Office launcher for the Mac. "open" starts the local service if needed and opens the page, "stop" ends it. "serve" is what launchd runs.
 set -eu
 cd "$(dirname "$0")"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-export HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
-url=http://127.0.0.1:8790
-mkdir -p data
-[ -x .venv/bin/python ] || { echo 'Run “Set up AI Office.command” first.'; exit 1; }
-job="gui/$(id -u)/local.aioffice.app"
-# The studio is healthy when its own page answers. A missing animation skill is shown inside the app and never keeps it from opening.
-ready(){ curl -sf --max-time 3 "$url/api/health" | grep -q '"app": "AI Office"'; }
+export HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
+[ -x .venv/bin/python ] || { echo 'Double-click "Set up AI Office.command" first.'; exit 1; }
 case "${1:-open}" in
  serve) exec .venv/bin/python -B server.py ;;
- open)
- if ! ready; then
-   if curl -s -o /dev/null --max-time 2 "$url/"; then launchctl kickstart -k "$job" 2>/dev/null || true   # an older version is still answering on this port
-   else launchctl kickstart "$job" 2>/dev/null || launchctl submit -l local.aioffice.app -o "$PWD/data/office-session.log" -e "$PWD/data/office-session-error.log" -- "$PWD/studio" serve
-   fi
-   for n in {1..80}; do ready && break; sleep .25; done
- fi
- ready || { echo 'AI Office did not start. Check studio/data/office-session-error.log and whether something else uses port 8790.'; exit 1; }
- open "$url/" ;;
- *) echo 'Use open or serve'; exit 2;;
+ open|stop) exec .venv/bin/python -B launch.py "${@:-open}" ;;
+ *) echo 'Use open, stop or serve'; exit 2;;
 esac

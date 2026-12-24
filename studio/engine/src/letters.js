@@ -1,5 +1,5 @@
-import {back,clamp,smooth} from './util.js';
-const FONT='"Superclarendon","Rockwell","Georgia",serif',INK='#1d0d10';
+import {back,clamp,slab,smooth} from './util.js';
+const FONT=slab('"Superclarendon","Rockwell","Georgia",serif'),INK='#1d0d10';
 export function fat(g,text,x,y,size,{fill='#fffdf6',max=1e9,align='center',shadow=true}={}){
  g.font=`900 ${size}px ${FONT}`;let w=g.measureText(text).width;if(w>max){size*=max/w;g.font=`900 ${size}px ${FONT}`;w=max}
  g.textAlign=align;g.textBaseline='alphabetic';g.lineJoin='round';if(shadow){g.strokeStyle='rgba(20,6,14,.45)';g.lineWidth=size*.3;g.strokeText(text,x+size*.03,y+size*.07)}

@@ -8,9 +8,9 @@ import {FACES,Rig,rest,faceOf,DIMS,REGION} from './toon.js';
 import {texture} from './paint.js';
 import {ITEMS} from './items.js';
 import {AMBIENT,BURSTS} from './fx.js';
-import {PATTERNS} from './util.js';
+import {PATTERNS,slab,plain,gpu,warm} from './util.js';
 const canvas=document.getElementById('stage'),r=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);
+r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.setPixelRatio(1);gpu.r=r;
 const post=new Post(r),hc=document.createElement('canvas'),hg=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc);ht.colorSpace=THREE.NoColorSpace;
 let scene=null,stage=null,at=-1,W=540,H=960,SS=1,errors=[];
 addEventListener('error',e=>errors.push(String(e.message)));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));canvas.addEventListener('webglcontextlost',()=>errors.push('WebGL context lost'));
@@ -18,7 +18,7 @@ const D=window.DirectorTimeline={
  get duration(){return scene?.duration||0},get errors(){return errors.concat(r.info.programs?.filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.diagnostics.programLog)||[])},get scene(){return scene},
  gpu(){const g=r.getContext(),e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'unknown'},
  vocabulary(){return{sets:Object.fromEntries(SETS.map(n=>{const s=buildSet(n);for(const p of Object.values(s.props))p.apply(0,[],()=>null);s.g.updateMatrixWorld(true);const r3=v=>v.map(x=>+x.toFixed(2));return[n,{marks:Object.fromEntries(Object.entries(s.marks).map(([k,v])=>[k,r3(v)])),props:Object.fromEntries(Object.entries(s.props).map(([k,p])=>[k,{type:p.type,at:r3(p.world().toArray()),radius:+p.radius.toFixed(2)}]))}]})),lights:Object.keys(LIGHTS),props:PROPS,kinds:Object.fromEntries(PROPS.map(n=>{const p=makeProp('x',n);return[n,{anchor:p.anchor.toArray().map(x=>+x.toFixed(2)),radius:p.radius}]})),items:ITEMS,faces:FACES,fx:AMBIENT,bursts:BURSTS,patterns:Object.fromEntries(Object.entries(PATTERNS).map(([k,p])=>[k,{seconds:+p.seq.reduce((a,b)=>a+b,0).toFixed(2),repeats:p.loop,seq:p.seq}]))}},
- size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();if(stage){stage.prep=false}},
+ size(w,h,ss=1){W=w;H=h;SS=ss;r.setSize(w,h,false);post.size(w,h,ss);hc.width=w;hc.height=h;ht.dispose();ht.needsUpdate=true;warm(ht);if(stage){stage.prep=false}},
  load(s){scene=s;if(stage){stage.free();stage=null}at=-1;errors=[];return s.duration},
  setTime(t,o={}){
   if(!scene)return;t=Math.max(0,Math.min(t,scene.duration-1e-4));let i=scene.shots.findIndex(s=>t>=s.start-1e-6&&t<s.end-1e-6);if(i<0)i=scene.shots.length-1;const s=scene.shots[i];
@@ -41,8 +41,8 @@ const D=window.DirectorTimeline={
   g.strokeStyle='rgba(38,19,15,.35)';g.lineWidth=3;g.beginPath();g.moveTo(40,800);g.lineTo(860,800);g.stroke();
   [[0,'front'],[.75,'front'],[.2,'back']].forEach(([t,v],i)=>put(s=>{s.turn=t;s.view=v},160+i*270,800,bug?400:370));
   FACES.forEach((f,i)=>put(s=>{s.face=faceOf(f);s.turn=.15},975+(i%4)*165,120+Math.floor(i/4)*178,bug?180:160,62));
-  g.font='600 20px "Avenir Next",sans-serif';g.textAlign='center';g.fillStyle='#26130f';FACES.forEach((f,i)=>g.fillText(f,975+(i%4)*165,206+Math.floor(i/4)*178));
-  g.textAlign='left';g.font='900 54px "Superclarendon","Rockwell",serif';g.fillText(name||'',50,90);['head','body','accent','limb','hairColor','hatColor'].forEach((k,i)=>{if(!def[k])return;g.fillStyle=def[k];g.strokeStyle='#26130f';g.lineWidth=4;g.beginPath();g.roundRect(920+i*108,810,84,84,12);g.fill();g.stroke();g.fillStyle='#26130f';g.font='600 16px "Avenir Next",sans-serif';g.fillText(k.replace('Color',''),922+i*108,922)});
+  g.font='600 20px '+plain('"Avenir Next",sans-serif');g.textAlign='center';g.fillStyle='#26130f';FACES.forEach((f,i)=>g.fillText(f,975+(i%4)*165,206+Math.floor(i/4)*178));
+  g.textAlign='left';g.font='900 54px '+slab('"Superclarendon","Rockwell",serif');g.fillText(name||'',50,90);['head','body','accent','limb','hairColor','hatColor'].forEach((k,i)=>{if(!def[k])return;g.fillStyle=def[k];g.strokeStyle='#26130f';g.lineWidth=4;g.beginPath();g.roundRect(920+i*108,810,84,84,12);g.fill();g.stroke();g.fillStyle='#26130f';g.font='600 16px '+plain('"Avenir Next",sans-serif');g.fillText(k.replace('Color',''),922+i*108,922)});
   await D.send(g.getImageData(0,0,1600,1000).data)},
  // Frames leave over one local socket. At most two are in flight, so rendering overlaps encoding without piling up memory.
  connect(url){return new Promise((ok,no)=>{ws=new WebSocket(url);ws.binaryType='arraybuffer';ws.onopen=()=>ok(true);ws.onerror=()=>no(Error('Frame socket failed'));ws.onmessage=()=>{flight--;wake?.()}})},

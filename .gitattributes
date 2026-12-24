@@ -1,0 +1,6 @@
+# Same bytes on every computer. Windows needs CRLF in .cmd files, so those are stored exactly as they are.
+* text=auto eol=lf
+*.cmd -text
+*.wav binary
+*.jpg binary
+*.png binary

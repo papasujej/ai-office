@@ -1,7 +1,7 @@
 // ToonRig: flat, ink-outlined 2D comic figures drawn as vectors every frame, then placed as cards inside the painted 3D set.
-import {clamp,lerp,smooth,back,rgba,dark,light,mix,noise,hash} from './util.js';
+import {clamp,lerp,smooth,back,rgba,dark,light,mix,noise,hash,WIN,slab} from './util.js';
 import {drawItem,HANGS} from './items.js';
-export const INK='#26130f';
+export const INK='#26130f';const FONT=slab('"Superclarendon","Rockwell"');
 export const REGION={x0:-1.35,x1:1.35,y0:-.16,y1:1.86};
 export const DIMS={
  human:{leg:.36,bw:.35,bh:.39,hw:.52,hh:.5,arm:.46},
@@ -160,7 +160,8 @@ export class Rig{
   g.translate(0,.19);g.rotate(s.tilt);this.solid(g,oval(0,0,.21,.185),this.d.head,s,{shade:.14});this.lid=dark(this.d.head,.12);
   const fx=s.turn*.05;for(const z of[-1,1]){this.eye(g,fx+z*.085,.02,.076,s,z);this.brow(g,fx+z*.085,.125,.045,s,z)}this.mouth(g,fx,-.095,s,.55);g.restore()}
  gag(g,s,ppu){const k=back(s.gk),e=s.ge;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,g.canvas.width,g.canvas.height);g.setTransform(ppu,0,0,ppu,g.canvas.width/2,g.canvas.height*.62);g.scale(k,k);g.lineCap='round';g.lineJoin='round';
-  const txt=(t,c,z=.36)=>{g.font=`900 ${z}px "Superclarendon","Rockwell"`;g.textAlign='center';g.lineJoin='round';g.lineWidth=.07;g.strokeStyle=INK;g.rotate(.1+Math.sin(e*7)*.05);g.strokeText(t,0,0);g.fillStyle=c;g.fillText(t,0,0)};
+  // Windows may round letter widths to whole pixels, which would be zero at this tiny font size, so there the letters are set 100 times larger and scaled down.
+  const txt=(t,c,z=.36)=>{const q=WIN?100:1;g.font=`900 ${z*q}px ${FONT}`;g.textAlign='center';g.lineJoin='round';g.lineWidth=.07*q;g.strokeStyle=INK;g.rotate(.1+Math.sin(e*7)*.05);if(WIN)g.scale(1/q,1/q);g.strokeText(t,0,0);g.fillStyle=c;g.fillText(t,0,0)};
   switch(s.gag){case'exclaim':txt('!','#ffcf3f',.42);break;case'question':txt('?','#7fd6e8',.42);break;case'zzz':g.translate(0,-(e*.12%.3));txt('z','#cfe3ff',.26);break;case'dots':txt('...','#fff6e2',.34);break;
    case'note':txt('♪','#ffcf3f',.36);break;
    case'sweat':{g.translate(0,(e*.35%.24));const p=P(p=>{p.moveTo(0,-.09);p.quadraticCurveTo(.075,.02,0,.055);p.quadraticCurveTo(-.075,.02,0,-.09)});g.fillStyle='#9fdcf2';g.fill(p);this.line(g,p,.018);break}
