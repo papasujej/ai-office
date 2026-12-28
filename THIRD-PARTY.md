@@ -10,6 +10,7 @@ The license texts of the included parts are in `LICENSES.txt`.
 | [Vite](https://github.com/vitejs/vite) | Building the engine | MIT |
 | [Playwright](https://github.com/microsoft/playwright) | Driving Chrome or Edge to capture frames | Apache 2.0 |
 | [Lilita One](https://fonts.google.com/specimen/Lilita+One) | Lettering, included | SIL Open Font License 1.1 |
+| Helvetiker Bold by MAGENTA Ltd., shipped with Three.js | Caption lettering, drawn from its outlines in changed form. License text: `studio/engine/fonts/CAPTION-LICENSE.txt` | MAGENTA font license |
 | Recorded sounds | Included. Makers and licenses are in `studio/sound/recorded/CREDITS.md` | CC0, CC BY 3.0, CC BY 4.0 |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and its base.en model | Word timing | MIT |
 | Python, Node.js, FFmpeg, Chrome or Edge | Installed by you, or by the Windows setup after you agree | Their own terms |
