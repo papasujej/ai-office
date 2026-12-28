@@ -183,8 +183,13 @@ def self_check():
     from team import skill
     bad=[r for r in skill.report()['items'] if not r['ok'] and r.get('level')=='need']
     for r in bad:say(f'  {r["name"]}: {r["fix"]}')
-    if not bad:say('  Word timing and animation parts are in place.')
-    return 1 if bad else 0
+    if bad:return 1
+    say('  Word timing and animation parts are in place. Starting the animation engine once. Without a graphics chip this takes a few minutes.')
+    from team import board
+    from team.core import Blocked
+    try:board.vocabulary()   # the page needs this list to open. Read now, it is there at once the first time
+    except Blocked as e:say(f'  The animation engine does not start: {e} {e.fix}');return 1
+    say('  The animation engine works.');return 0
 def close_studio(auto):
     """Windows cannot replace parts that are in use."""
     if not host.WIN or not launch.running_here():return
