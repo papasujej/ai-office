@@ -6,13 +6,14 @@ from . import skill
 CROWDS='town western office casino rich workers farm lab police school harbor kitchen prison old toga'.split()
 DOING='watch cheer chat work shock laugh panic walk queue gamble dance sleep'.split()
 OUTFIT=dict(outfit='overalls suit trench lab toga hoodie vest pilot school tee dress uniform apron'.split(),hat='cap fedora hardhat straw pilot beanie tophat laurel flatcap bowler gendarme'.split(),hairStyle='hair bald bun long pigtails curly spiky'.split(),glasses='goggles aviator round'.split())
+PLAIN_NAME=dict(hairStyle='hair style',glasses='kind of glasses')
 COLOURS='top pants shoes tie shirt trim hatCol hair band skin'.split();FLAGS='kid laurel'.split();EITHER='beard moustache'.split()   # a colour, or simply true
 TALK=['say','shout','sing','talk','whisper'];MOVE='walk run sneak enter exit chase flee'.split();ITEM='put give throw'.split()
 PERSON_MORE='talk sing chase flee pet take'.split()
 PROP_ACTS='pop drop_in slide_in fly_in hide shake rattle spin move slide toss fall tilt turn grow shrink rise sink launch drop float swing roll open close on off flicker blink bounce hit'.split()
 ARRIVE='pop drop_in slide_in fly_in'.split()
 NAMED='up down left right sky away front camera action'.split();PARTS='L R B head face eyes mouth hat chest hip feet'.split()
-STATES='on off open hidden'.split();MIX=['cut','dissolve','whip','wipe','push','iris'];ENDINGS=['iris','fade'];MUSIC='playful tender curious tense grand'.split()
+STATES='on off open hidden'.split();MIX=['cut','dissolve','whip','wipe','push','iris'];ENDINGS=['iris','fade'];MUSIC='playful tender gentle curious tense grand'.split()
 MOST=dict(scenes=40,lines=24,cast=6,stage=6,acts=10,props=12,keys=6,burst=6,fx=4,crowd=24)
 NARRATOR='narrator'
 
@@ -42,6 +43,9 @@ def vocabulary():
 def _load(f,_):
     v=read(f);v['acts']=[a for a in v['acts'] if a!='faceless'];v['acts']+=[a for a in PERSON_MORE if a not in v['acts']];return v
 
+def states(S,i):
+    """How a thing that belongs to a set can be at the start of a scene. A newer engine names the states of its own things, such as water that stands “low” or “high”."""
+    return list(dict.fromkeys([*STATES,*((S.get('states') or {}).get(i) or [])]))
 def newid(used):
     while True:
         i='s'+secrets.token_hex(3)
@@ -69,15 +73,19 @@ def plain(x,depth=0):
     if isinstance(x,str):return len(x)<=200
     if isinstance(x,(bool,int,float)) or x is None:return True
     return depth<2 and isinstance(x,(list,tuple)) and len(x)<=12 and all(plain(y,depth+1) for y in x)
+def outfits(v):
+    """What people can wear: (choices, colours, flags). A newer engine adds its own in the vocabulary under “outfits”, each with a list of names, “colour” or “flag”. An engine that says nothing keeps the lists above, because it would draw an unknown name as a plain shirt without a word."""
+    e=v.get('outfits') or {};pick={k:list(dict.fromkeys([*OUTFIT.get(k,[]),*(e.get(k) if isinstance(e.get(k),list) else [])])) for k in dict.fromkeys([*OUTFIT,*(k for k,x in e.items() if isinstance(x,list) and x)])}
+    return pick,list(dict.fromkeys([*COLOURS,*(k for k,x in e.items() if x=='colour')])),list(dict.fromkeys([*FLAGS,*(k for k,x in e.items() if x=='flag')]))
 def outfit(c,o,who):
     if not isinstance(o,dict):c.say(f'{who} needs an outfit.');return {}
-    out={}
+    out={};pick,colours,flags=outfits(c.v)
     for k,x in o.items():
         if x in(None,'',False):continue
-        if k in OUTFIT:x=c.one(x,OUTFIT[k],f'{dict(outfit="outfit",hat="hat",hairStyle="hair style",glasses="kind of glasses")[k]} for {who}')
-        elif k in COLOURS or k in EITHER and x is not True:
+        if k in pick:x=c.one(x,pick[k],f'{PLAIN_NAME.get(k,k)} for {who}')
+        elif k in colours or k in EITHER and x is not True:
             if not colour(x):c.say(f'{who}: {k} must be a colour such as #c0392b.');x=None
-        elif k in FLAGS or k in EITHER:x=True
+        elif k in flags or k in EITHER:x=True
         elif k=='build':x={a:n for a in('w','h','leg') if isinstance(x,dict) and a in x and (n:=c.num(x[a],.5,1.8,f'{who}, build {a}')) is not None}
         else:c.say(f'{who}: the engine has no outfit setting “{k}”.');x=None
         if x is not None:out[k]=x
@@ -203,6 +211,7 @@ def scene(c,s,cast,used):
         for x in [*row['acts'],*row['camera'],*row['burst']]:
             if x.get('on_word') and cue_index(x['on_word'],said) is None:c.say(f'“{x["on_word"]}” is not a word of the line “{text[:50]}”.')
         if l.get('sound'):row['sound']=c.text(l['sound'],120,'A sound')
+        if l.get('speaker'):row['speaker']=True   # this line is heard through a public loudspeaker
         lines.append(row)
     if not lines:c.say('has no line. Every scene needs spoken words.')
     if len(lines)>MOST['lines']:c.say(f'has {len(lines)} lines. Use at most {MOST["lines"]}.')
@@ -219,26 +228,27 @@ def scene(c,s,cast,used):
         if w.get('marks'):q['marks']=[c.one(m,S['marks'],'mark in this set') for m in w['marks']]
         out['crowd']=q
     for a,b in (s.get('state') or {}).items():
-        if c.one(a,S['props'],'thing built into this set') and c.one(b,STATES,'state'):state[a]=b
+        if c.one(a,S['props'],'thing built into this set') and c.one(b,states(S,a),f'state for “{a}”'):state[a]=b
     if state:out['state']=state
     if s.get('fx'):out['fx']=[x for f in s['fx'][:MOST['fx']] if (x:=fx(c,f))]
     if s.get('in'):
         q=s['in'] if isinstance(s['in'],dict) else dict(kind=s['in']);out['in']=dict(kind=c.one(q.get('kind'),MIX,'transition'),**({'for':c.num(q['for'],.1,1.5,'A transition')} if q.get('for') is not None else {}),**({'dir':1 if q['dir']>=0 else -1} if type(q.get('dir')) in(int,float) else {}))
     if s.get('ending'):out['ending']=c.one(s['ending'],ENDINGS,'ending')
     if s.get('focus'):out['focus']='deep'
+    if s.get('directed'):out['directed']=True   # its pictures were timed by the director, so nothing is added to them
     for k in s:
-        if k not in('id','beat','set','light','stage','props','lines','look','crowd','state','fx','in','ending','focus'):c.say(f'has an unknown setting “{str(k)[:24]}”.')
+        if k not in('id','beat','set','light','stage','props','lines','look','crowd','state','fx','in','ending','focus','directed'):c.say(f'has an unknown setting “{str(k)[:24]}”.')
     return out
 def check(raw,v=None):
     """(clean storyboard, problems). Nothing is quietly replaced: a problem has to be solved before the film goes on."""
     c=Check(v or vocabulary());used=set()
     if not isinstance(raw,dict):return None,['The storyboard is not readable.']
-    out=dict(cast=[],scenes=[]);ids=[]
+    out=dict(cast=[],scenes=[]);ids=[];people=0
     for x in (raw.get('cast') or [])[:20]:
         i=str((x or {}).get('id') or '')
         if not re.fullmatch(r'[a-z]\w{0,23}',i) or i in ids or i in(NARRATOR,'all','crowd','fx',*NAMED):c.say(f'The character id “{i[:24]}” cannot be used.');continue
-        name=c.text(x.get('name'),40,'A name') or i.title();ids.append(i);out['cast'].append(dict(id=i,name=name,role=c.text(x.get('role'),160,'A role'),outfit=outfit(c,x.get('outfit'),name)))
-    if len(ids)>MOST['cast']:c.say(f'A film has at most {MOST["cast"]} main characters.')
+        name=c.text(x.get('name'),40,'A name') or i.title();ids.append(i);of=x.get('of');of=of if of in ids[:-1] else None;people+=not of;out['cast'].append(dict(id=i,name=name,role=c.text(x.get('role'),160,'A role'),outfit=outfit(c,x.get('outfit'),name),**({'of':of} if of else {})))   # “of”: the same person at another age, with another outfit
+    if people>MOST['cast']:c.say(f'A film has at most {MOST["cast"]} main characters.')
     rows=raw.get('scenes') or []
     if not rows:c.say('The storyboard has no scenes.')
     if len(rows)>MOST['scenes']:c.say(f'The storyboard has {len(rows)} scenes. Use at most {MOST["scenes"]}.')
@@ -256,3 +266,8 @@ def valid(raw,where='The storyboard'):
     if bad:raise Bad(f'{where} cannot be used. '+' '.join(bad[:4])+(f' And {len(bad)-4} more.' if len(bad)>4 else ''))
     return b
 def lines(b):return [l for s in b['scenes'] for l in s['lines']]
+def listing(v):
+    """Everything the engine can show, in words for a model."""
+    return ['Places, with their marks and the things built into them:\n'+'\n'.join(f'- {k}: {s.get("doc","")} Marks: {" ".join(m for m in s["marks"] if not m.startswith("crowd"))}. Built in: {" ".join(s["props"])}.'+(' States: '+'; '.join(f'{i} = {" or ".join(x)}' for i,x in s['states'].items())+'.' if s.get('states') else '') for k,s in v['sets'].items()),
+     'Things you may add:\n'+'\n'.join(f'- {k}: {x["doc"].split(";")[0][:90]}' for k,x in v['props'].items()),
+     'What people can do: '+' '.join(v['acts']),'What things can do: '+' '.join(PROP_ACTS),'Sign slots of the places, for "signs":\n'+'\n'.join(f'- {k}: {" ".join(s["signs"])}' for k,s in v['sets'].items() if s.get('signs'))]

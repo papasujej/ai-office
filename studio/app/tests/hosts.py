@@ -106,17 +106,13 @@ import audio
 def short(answer):
     def ask(p,b,n):b.value=answer;return len(answer)
     return lambda *a,**k:SimpleNamespace(GetShortPathNameW=ask)
-odd='C:\\Users\\José\\AI Office\\data';keep={k:os.environ.get(k) for k in('ProgramData','PUBLIC')};src=d/'José'/'espeak-ng-data';src.mkdir(parents=True);(src/'phontab').write_text('x',encoding='utf-8')
-if not host.WIN:ok('On the Mac paths and voices stay as they are',host.narrow('/Users/José/x')=='/Users/José/x' and audio.speech_data() is None)
+odd='C:\\Users\\José\\AI Office\\data';keep={k:os.environ.get(k) for k in('ProgramData','PUBLIC')};src=d/'José'/'a data folder';src.mkdir(parents=True);(src/'phontab').write_text('x',encoding='utf-8')
+if not host.WIN:ok('On the Mac paths and voices stay as they are',host.narrow('/Users/José/x')=='/Users/José/x')
 with swap(host,WIN=True):
     ok('Acted out: a plain path is used as it is',host.narrow('C:\\AI Office')=='C:\\AI Office')
     with swap(ctypes,WinDLL=short('C:\\Users\\JOS~1\\AIOFFI~1\\data')):ok('Acted out: a path with an accent gets its short name',host.narrow(odd)=='C:\\Users\\JOS~1\\AIOFFI~1\\data')
-    import espeakng_loader
     with swap(ctypes,WinDLL=short(odd)):
-        os.environ.update(ProgramData=str(d/'program data'),PUBLIC='');to=host.shared(src,'espeak-test');ok('Acted out: without short names the data is copied once to a plain place',host.narrow(odd)=='' and to and to.isascii() and (Path(to)/'phontab').exists() and host.shared(src,'espeak-test')==to and len(list(Path(to).parent.iterdir()))==1,to)
-        with swap(espeakng_loader,get_data_path=lambda:str(src)),swap(ctypes,WinDLL=short('C:\\JOS~1')):
-            c=audio.speech_data();ok('Acted out: eSpeak is given the copy, by a path that stays plain',c and str(Path(c.data_path).resolve()).isascii() and (Path(c.data_path)/'phontab').exists())
-            os.environ['ProgramData']='';refused('Acted out: if no place works, it says what to do',audio.speech_data,Blocked,'cannot be used from this folder')
+        os.environ.update(ProgramData=str(d/'program data'),PUBLIC='');to=host.shared(src,'shared-test');ok('Acted out: without short names the data is copied once to a plain place',host.narrow(odd)=='' and to and to.isascii() and (Path(to)/'phontab').exists() and host.shared(src,'shared-test')==to and len(list(Path(to).parent.iterdir()))==1,to)
 for k,v in keep.items():os.environ.pop(k,None) if v is None else os.environ.__setitem__(k,v)
 
 # ---- names and lists of files
@@ -126,11 +122,8 @@ odd=d/"it's a tést 100%";odd.mkdir();parts=[odd/'a.mp4',odd/'b.mp4']
 for f,c in zip(parts,('red','blue')):core.run('ffmpeg','-v','error','-y','-f','lavfi','-i',f'color={c}:s=64x64:d=0.5:r=30','-pix_fmt','yuv420p',f)
 lst=odd/'list.txt';lst.write_text(editor.joined(parts),encoding='utf-8',newline='\n');core.run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',lst,'-c','copy',odd/'both.mp4');ok('Scenes are joined in a folder with an apostrophe, an accent and a percent sign',probe(odd/'both.mp4')['frames']==30)
 
-# ---- a computer that cannot run the Apple-only narrators
-with swap(host,MAC=False):
-    offered=voice.available();ok('Only voices that can speak there are offered',offered and not [k for k in offered if k.split('_')[0] in('nd','vx')],len(offered))
-    rows={i['name']:i for i in skill.report()['items'] if 'Narrator' in i['name']};ok('The missing narrators are named and do not stop the rest',len(rows)==1+(ROOT/'voices/documentary.wav').exists() and all(not r['ok'] and r['level']!='need' for r in rows.values()),{k:r['level'] for k,r in rows.items()})
-    refused('Choosing one of them there is explained',lambda:voice.check(dict(name='nd_alistair')),Bad,'not installed')
+# ---- the voices are the same on every computer
+with swap(host,MAC=False):ok('Every voice can be chosen there, because Google speaks for every computer',len(voice.available())==60)
 os.environ['AI_OFFICE_SOFTWARE']='1';soft=skill.gpu();os.environ.pop('AI_OFFICE_SOFTWARE');ok('Drawing without a graphics chip can be asked for',(soft,skill.gpu())==('software','auto'))
 
 from team import animator,board as bd

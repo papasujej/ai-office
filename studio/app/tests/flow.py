@@ -1,7 +1,7 @@
-"""One short film from concept to export: first cut, a changed scene, reuse, reopening, approvals and delivery. Real voice and real rendering, about three minutes."""
+"""One short film from concept to export: first cut, a changed scene, reuse, reopening, approvals and delivery. Spoken words from a stand-in for Google, and real rendering, about three minutes."""
 import re,zipfile
 from tests.common import *
-d=isolate('flow');turn()
+d=isolate('flow',GEMINI_API_KEY='stand-in');turn();Google(words=True)
 from team import board as bd,delivery,producer as P,revise,scene
 from team.core import *
 t0=time.time();pid=film();p=work(pid,'film');home=store.folder(pid)

@@ -14,7 +14,10 @@ if ! command -v python3.12 >/dev/null; then
   command -v node >/dev/null || missing+=(node)
   command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || missing+=(ffmpeg)
   command -v brew >/dev/null || stop 'Install Homebrew from https://brew.sh first, then run this again.'
-  stop "These free tools are missing. Install them with this command in Terminal, then run this again:
+  printf 'These free tools are missing: %s\n' "${missing[*]}"
+  case " $* " in *' --yes '*) answer=n;; *) printf 'Install them now with Homebrew? [y/N] '; read -r answer || answer=n;; esac
+  case "$answer" in y*|Y*) brew install "${missing[@]}" || true; hash -r;; esac
+  command -v python3.12 >/dev/null || stop "Install them with this command in Terminal, then run this again:
 
   brew install ${missing[*]}"
 fi

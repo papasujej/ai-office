@@ -4,7 +4,9 @@ export const ss = (x, a = 0, b = 1) => { const t = C((x - a) / (b - a)); return 
 export const hump = (x, a, b) => (x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a)) ** 2);
 export const ring = (x, f, k) => (x <= 0 ? 0 : Math.sin(TAU * f * x) * Math.exp(-k * x) * ss(x, 0, 0.04));
 export const hash = (s, n = 0) => { let h = 2166136261 ^ Math.imul(n + 1, 16777619); for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-export const SIZE = { adult: { BW: 66, BH: 225, LL: 255 }, kid: { BW: 62, BH: 170, LL: 175 } };
+export const SIZE = { adult: { BW: 66, BH: 225, LL: 255 }, kid: { BW: 62, BH: 170, LL: 175 }, teen: { BW: 60, BH: 202, LL: 222 }, old: { BW: 68, BH: 214, LL: 226 } };
+/** Proportions of one person: age (child teen adult old; kid = child) and the build multipliers. The same person can return years later. */
+export const sizeOf = (o) => { const s = SIZE[o.age === "child" || (o.kid && (!o.age || o.age === "child")) ? "kid" : o.age] ?? SIZE.adult, b = o.build || {}; return { BW: s.BW * (b.w ?? 1), BH: s.BH * (b.h ?? 1), LL: s.LL * (b.leg ?? 1) }; };
 
 // ---------- easing ----------
 export const jerk = (t) => { t = C(t); return t * t * t * (t * (6 * t - 15) + 10); };
@@ -51,14 +53,14 @@ export const lineFaces = (words, mood = "calm") => { const F = MOODS[mood] ?? [m
 
 // ---------- walking on planted feet ----------
 /** One walk from A to B. Footfalls are fixed points on the ground; the body passes over them. */
-export const makeWalk = (from, to, t0, speed, run, unit) => { const dx = to[0] - from[0], dz = to[1] - from[1], D = Math.hypot(dx, dz) || 1e-6, dir = [dx / D, dz / D], N = Math.max(1, Math.round(D / (unit * (run ? 190 : 118)))), step = D / N, v = speed ?? (run ? 2.3 : 1.05), ramp = Math.min(0.28, D / v / 2), T = D / v + ramp;
+export const makeWalk = (from, to, t0, speed, run, unit) => { const dx = to[0] - from[0], dz = to[1] - from[1], D = Math.hypot(dx, dz) || 1e-6, dir = [dx / D, dz / D], N = Math.max(1, Math.round(D / (unit * (run ? 232 : 122)))), step = D / N, v = speed ?? (run ? 2.3 : 1.05), ramp = Math.min(0.28, D / v / 2), T = D / v + ramp;
   const dist = (t) => { const x = C(t - t0, 0, T), q = (y) => (y <= 0 ? 0 : y >= ramp ? y - ramp / 2 : y * y / (2 * ramp)); return C(v * (q(x) - q(x - (T - ramp))), 0, D); };
   return { t0, t1: t0 + T, from, to, dir, D, N, step, run, dist }; };
 export const footAt = (W, p, f, first) => { // f 0 or 1; returns distance along the path, height in units, toe pitch
-  const u = p / W.step, ov = W.run ? 0.02 : 0.09; let at = 0, y = 0, toe = 0; for (let k = f === first ? 1 : 2; k <= W.N + 1; k += 2) { const a = Math.max(0, k - 1.5 + ov), b = Math.min(W.N, k - 0.5 - ov), land = Math.min(k, W.N) * W.step; if (u <= a) break; if (u >= b) { at = land; continue; } const v = (u - a) / (b - a), e = jerk(v * 0.94 + 0.03); at = mix(at, land, C((e - 0.0003) / 0.9994)); y = (W.run ? 62 : 32) * Math.sin(Math.PI * Math.pow(v, 0.85)); toe = -0.6 * Math.sin(Math.PI * C(v * 1.6)) + 0.45 * hump(v, 0.55, 1.35); break; } return { at, y, toe }; };
+  const u = p / W.step, ov = W.run ? 0.02 : 0.09; let at = 0, y = 0, toe = 0; for (let k = f === first ? 1 : 2; k <= W.N + 1; k += 2) { const a = Math.max(0, k - 1.5 + ov), b = Math.min(W.N, k - 0.5 - ov), land = Math.min(k, W.N) * W.step; if (u <= a) break; if (u >= b) { at = land; continue; } const v = (u - a) / (b - a), e = jerk(v * 0.94 + 0.03); at = mix(at, land, C((e - 0.0003) / 0.9994)); y = (W.run ? 82 : 34) * Math.sin(Math.PI * Math.pow(v, 0.85)); toe = -0.6 * Math.sin(Math.PI * C(v * 1.6)) + 0.45 * hump(v, 0.55, 1.35); break; } return { at, y, toe }; };
 
 export const dress = (p, f) => (p && typeof p === "object" && "a" in p && "b" in p ? { a: dress(p.a, f), b: dress(p.b, f), t: p.t } : f(p));
-export const nudge = (p, dx) => (typeof p === "string" ? { p, d: [dx, -Math.abs(dx) * 0.15] } : "a" in p ? { a: nudge(p.a, dx), b: nudge(p.b, dx), t: p.t } : p.p ? { ...p, d: [(p.d?.[0] ?? 0) + dx, p.d?.[1] ?? 0] } : p);
+export const nudge = (p, dx) => (typeof p === "string" ? { p, d: [dx, -Math.abs(dx) * 0.15] } : "a" in p ? { a: nudge(p.a, dx), b: nudge(p.b, dx), t: p.t } : p.to ? { ...p, to: [p.to[0] + dx, p.to[1]] } : p.p ? { ...p, d: [(p.d?.[0] ?? 0) + dx, p.d?.[1] ?? 0] } : p);
 /** Small looks away and back, each within two frames, with its own rhythm for every character. */
 export const darts = (who, t) => { let s = -hash(who, 3), i = 0, from = [0, 0], to = [0, 0], t0 = -9; while (s <= t) { t0 = s; from = to; const q = hash(who, 200 + i); to = q < 0.5 ? [0, 0] : [(hash(who, 400 + i) - 0.5) * 1.1, (hash(who, 600 + i) - 0.5) * 0.5]; s += 0.55 + 1.5 * hash(who, 800 + i); i++; } const u = ss(t, t0, t0 + 0.066); return [mix(from[0], to[0], u), mix(from[1], to[1], u)]; };
 /** Four-frame blinks at uneven gaps of 1.2 to 3.4 seconds. */

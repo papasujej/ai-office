@@ -12,7 +12,7 @@ from team import host
 ROOT=Path(__file__).resolve().parent
 
 from team.core import MODELS as _M
-MODELS={'kokoro':_M/'kokoro/kokoro-v1.0.onnx','kokoro_voices':_M/'kokoro/voices-v1.0.bin','whisper':_M/'whisper'}
+MODELS={'whisper':_M/'whisper'}
 VOICE_RATE = 24000
 MIX_RATE = 48000
 
@@ -32,44 +32,6 @@ def decode(path, rate=16000):
 
 
 # ---- narration -----------------------------------------------------------------
-
-def speech_data():
-    """Where eSpeak finds its data. On Windows it opens files the old way, so a folder like C:\\Users\\José needs another spelling.
-    None leaves everything as it is: always on the Mac, and on Windows when the path is plain."""
-    if not host.WIN:
-        return None
-    import espeakng_loader
-    from importlib.metadata import version
-    from kokoro_onnx.config import EspeakConfig
-    here = Path(espeakng_loader.get_data_path())
-    if host.narrow(here) == str(here):
-        return None
-    # a short Windows name does not help here: phonemizer turns it back into the long one
-    safe = host.shared(here, "espeak-ng-data-" + version("espeakng-loader"))
-    if not safe:
-        from team.core import Blocked
-        raise Blocked("The voices cannot be used from this folder, because its path has letters they cannot read.",
-                      "Move the AI Office folder to a short place such as C:\\AI Office, then press Retry.")
-    return EspeakConfig(data_path=safe)
-
-
-class Voice:
-    """Kokoro, loaded once per stage run."""
-
-    def __init__(self):
-        from kokoro_onnx import Kokoro
-        m = MODELS
-        self.tts = Kokoro(str(Path(m["kokoro"])), str(Path(m["kokoro_voices"])), espeak_config=speech_data())
-        self.model = Path(m["kokoro"]).name
-
-    def voices(self):
-        return sorted(self.tts.get_voices())
-
-    def say(self, text, voice, speed):
-        samples, rate = self.tts.create(text, voice=voice, speed=float(speed), lang="en-us")
-        assert rate == VOICE_RATE, rate
-        return trim(np.asarray(samples, dtype=np.float32))
-
 
 def trim(x, threshold=0.01, pad=0.04):
     """Cut leading and trailing near-silence, keeping a small pad."""
@@ -99,6 +61,26 @@ class Ears:
         return [{"w": w.word.strip(), "start": round(float(w.start), 3), "end": round(float(w.end), 3),
                  "p": round(float(w.probability), 3)}
                 for s in segments for w in (s.words or [])]
+
+    def align(self, sound, text):
+        """Where each written word sits in a recording (16 kHz samples) that is known to say exactly this text.
+        For languages that the listener cannot recognise: the words are given and only their times are looked for."""
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+        m, f = self.model, self.model.feature_extractor(sound)
+        tok = Tokenizer(m.hf_tokenizer, m.model.is_multilingual, task="transcribe", language="en")
+        got = m.find_alignment(tok, [tok.encode(" " + text)], m.encode(pad_or_trim(f)), f.shape[-1])[0]
+        out, i, have = [], 0, ""
+        for word in text.split():  # the pieces are put together again into the words as they are written
+            mine = []
+            while i < len(got) and len(have) < len(word):
+                have += got[i]["word"].strip()
+                mine.append(got[i])
+                i += 1
+            have = have[len(word):]
+            a, b = (float(mine[0]["start"]), float(mine[-1]["end"])) if mine else (out[-1]["end"],) * 2 if out else (0.0, 0.0)
+            out.append({"text": word, "start": round(a, 3), "end": round(max(a, b), 3)})
+        return out
 
 
 # ---- loudness ------------------------------------------------------------------

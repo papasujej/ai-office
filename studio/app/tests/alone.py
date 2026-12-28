@@ -1,23 +1,47 @@
-"""It works without an assistant: no key, no paid service, no internet, and Ollama only when it is chosen. A stand-in for Ollama runs on 127.0.0.1."""
+"""It works alone: opening, choosing and writing need no key, no paid service and no internet, and Ollama is used only when it is chosen. One file (team/cloud.py) may talk to the two services the owner asked for, and only for a recording or a direction that was asked for. The story generator is an extra part (team/claude.py). Where it is installed, only that file starts the Claude program, and only for a story that was asked for. Where it is missing, the library writes. Stand-ins take the place of Ollama and of the Claude program."""
 import ast,http.server,threading
 from tests.common import *
 d=isolate('alone')
+# a stand-in that is signed out and writes down what it was given. Set before the app is loaded, so the real program is never started
+FAKE=d/'claude';SEEN=d/'claude-was-started';FAKE.write_text(f'#!/bin/sh\nenv >> "{SEEN}"\necho \'{{"loggedIn":false}}\'\nexit 1\n',encoding='utf-8');FAKE.chmod(0o755);os.environ.update(AI_OFFICE_CLAUDE=str(FAKE),ANTHROPIC_API_KEY='only-a-test')
 from team import api,board as bd,brain,local_ai,producer as P,story
 from team.core import *
 src={f.name:f.read_text(encoding='utf-8') for f in ROOT.glob('team/*.py')}
-ok('No file knows an assistant or its key',not [n for n,t in src.items() if re.search(r'anthropic|claude|openai|api[_-]?key|gemini',t,re.I)],[n for n,t in src.items() if re.search(r'anthropic|claude|openai|api[_-]?key|gemini',t,re.I)])
-ok('The Keychain is never asked',not [n for n,t in src.items() if re.search(r'keychain|find-generic-password|Cred(Read|Write)W',t,re.I)])
-def hosts(t):return {u for u in re.findall(r'https?://([^/\'"\s{:]+)',t)}-{'127.0.0.1','localhost'}
-ok('No outside address is ever called',not {n:hosts(t) for n,t in src.items() if hosts(t) and n!='sounds.py'},{n:hosts(t) for n,t in src.items() if hosts(t)})
-ok('The library writes unless the owner chooses otherwise',brain.settings()['writer']=='builtin')
+KEYS=r'api[_-]?key|x-goog|sk-ant|bearer';x=[(n,l.strip()[:80]) for n,s in src.items() if n!='cloud.py' for l in s.splitlines() if re.search(KEYS,l,re.I)]
+ok('Only one file knows about keys',not x,x)
+ok('Only that file asks the Keychain',[n for n,t in src.items() if re.search(r'find-generic-password|Cred(Read|Write)W',t,re.I)]==['cloud.py'])
+def hosts(t):return {u for u in re.findall(r'https?://([^/\'"\s{:]+)',t)}-{'127.0.0.1','localhost',r'127\.0\.0\.1'}
+ok('Only the two services are named, in that file alone',{n for n,t in src.items() if hosts(t) and n!='sounds.py'}=={'cloud.py'} and hosts(src['cloud.py'])=={'generativelanguage.googleapis.com','api.anthropic.com','aistudio.google.com','platform.claude.com'},hosts(src['cloud.py']))
+web=''.join(f.read_text(encoding='utf-8') for f in ROOT.glob('web/*') if f.suffix in('.js','.html'));ok('The page never handles a key',not re.search(KEYS+'|type=.password',web,re.I) and 'googleapis' not in web and 'api.anthropic' not in web)
+HERE=(ROOT/'team/claude.py').exists();ok('The app knows whether the story generator is installed',brain.CLAUDE==HERE,HERE)
+ok('Without a choice the story generator writes where it is installed, otherwise the library',brain.settings()['writer']==('claude' if HERE else 'builtin'),brain.settings()['writer'])
+import traceback
+starts=[];Real=subprocess.Popen
+class Popen(Real):
+    """Notes every start of the Claude program, and which files asked for it."""
+    def __init__(self,args,*a,**k):
+        if str(args if isinstance(args,(str,Path)) else args[0])==str(FAKE):starts.append({Path(x.filename).name for x in traceback.extract_stack()})
+        super().__init__(args,*a,**k)
+subprocess.Popen=Popen
 import socket as _s
 calls=[];real=_s.socket.connect
 def spy(self,a):calls.append(a);return real(self,a)
 _s.socket.connect=spy
 try:
-    api.overview();api.options();pid=film();scenes(pid);ok('Opening, choosing and writing a film opens no connection at all',not calls,calls[:2])
-finally:_s.socket.connect=real
-refused('A writer that does not exist here cannot be chosen',lambda:brain.configure(writer='claude'),Bad)
+    api.overview();o=api.options();pid=film();scenes(pid);a=P.create(topic='a lost umbrella');work(a,'concept');ok('Opening, choosing and writing a film from the library opens no connection at all',not calls,calls[:2])
+    ok('A topic without story settings is a matter for the library',store.load(a)['brief']['writer']=='builtin' and 'history' not in store.load(a)['brief'])
+    ok('None of that starts the Claude program',not starts and not SEEN.exists(),len(starts))
+    if HERE:
+        ok('The page offers the story generator',bool(o['history']));p=work(P.create(history={}),'concept')
+        ok('A story from the generator waits for the login, and the library does not step in',p['job']['status']=='blocked' and 'signed out' in p['job']['error'] and not p.get('concept') and p['brief']['writer']=='claude',p['job']['error'])
+        ok('Only claude.py starts the program',bool(starts) and all('claude.py' in x for x in starts),len(starts))
+        ok('The program gets no key, and the app itself opens no connection',SEEN.exists() and 'only-a-test' not in SEEN.read_text(encoding='utf-8') and not calls,calls[:2])
+    else:
+        ok('The page does not offer a story generator',o['history'] is None);refused('Story settings are refused in plain words',lambda:P.create(history={}),Bad,'no story generator')
+        ok('Settings do not mention it','claude' not in brain.status());refused('Claude cannot be chosen as the writer',lambda:brain.configure(writer='claude'),Bad)
+        ok('The program is never started',not starts and not SEEN.exists())
+finally:_s.socket.connect=real;subprocess.Popen=Real
+refused('A writer that does not exist here cannot be chosen',lambda:brain.configure(writer='gpt'),Bad)
 # Ollama, acted out
 B=board();good=dict(asked=0)
 class Fake(http.server.BaseHTTPRequestHandler):

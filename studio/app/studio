@@ -8,6 +8,6 @@ py=.venv/bin/python
 [ -x "$py" ] || { echo 'Double-click "Set up AI Office.command" first.'; exit 1; }
 case "${1:-open}" in
  serve) exec "$py" -B server.py ;;
- open|stop) exec "$py" -B launch.py "${@:-open}" ;;
+ open|stop|busy) exec "$py" -B launch.py "${@:-open}" ;;
  *) echo 'Use open, stop or serve'; exit 2;;
 esac

@@ -20,6 +20,11 @@ def keys(b=None,**x):
 sc=scene.engine_scene(p,tl,S9);ok('Shots follow each other without a gap',sc['shots'][0]['start']==0 and all(abs(a['end']-b['start'])<.04 for a,b in zip(sc['shots'],sc['shots'][1:])) and abs(sc['shots'][-1]['end']-tl['duration'])<.04,[(s['start'],s['end']) for s in sc['shots']])
 ok('Every camera picture lies inside its shot, in order',all(s['camera'] and [k['t'] for k in s['camera']]==sorted(k['t'] for k in s['camera']) for s in sc['shots']))
 cues=scene.cues(tl);ok('Captions are short, in order, and say every word',[w for c in cues for w in re.findall(r"[\w']+",c['text'].lower())]==[w for l in bd.lines(p['board']) for w in re.findall(r"[\w']+",l['text'].lower())] and all(a['end']<=b['start']+.001 for a,b in zip(cues,cues[1:])) and max(len(c['text'].split()) for c in cues)<=4,len(cues))
+def grouped(t,out=(),i=0):
+    w=t.split();out=[]
+    for k in scene.phrases(w):out.append(' '.join(w[i:i+k]));i+=k
+    return out
+ok('Captions keep words together that belong together',grouped('and a friend in Denmark built it from LEGO.')==['and a friend','in Denmark','built it','from LEGO.'] and grouped('it had to stay off the ground to heal.')==['it had to stay','off the ground','to heal.'],grouped('and a friend in Denmark built it from LEGO.'))
 ok('It is planned at 30 frames a second, 1080 by 1920',FPS==30 and SIZES[p['brief']['format']]==[1080,1920])
 # a third scene, so that a change has both a neighbour and a stranger
 b3=copy.deepcopy(p['board']);x=copy.deepcopy(b3['scenes'][0]);x['id']='third';x['in']=dict(kind='cut') if 'cut' in bd.MIX else x.get('in');[l.update(id=f'third{i}') for i,l in enumerate(x['lines'])];b3['scenes'].insert(1,x);b3,bad=bd.check(b3,V);assert not bad,bad

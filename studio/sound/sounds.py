@@ -76,7 +76,7 @@ def fx(name,k=0,sec=0.0):
     return peak(x)
 SYNTH={'boing', 'dirt', 'click', 'zap', 'buzz', 'tick', 'flap', 'rattle', 'sting', 'beep', 'tile', 'rumble', 'creak', 'chime', 'metal', 'pop', 'ding', 'tink', 'whoosh', 'scrape', 'slap', 'thud', 'glass', 'wood', 'ratchet', 'splash', 'drip'}
 # ---- music ------------------------------------------------------------------------------------
-KEY=dict(playful=(62,104,[(0,4,7),(9,12,16),(5,9,12),(7,11,14)],[0,2,1,2,0,1,2,1]),tender=(60,76,[(0,4,7),(4,7,11),(5,9,12),(5,8,12)],[0,1,2,1]),curious=(65,92,[(0,4,7),(2,6,9),(0,4,11),(2,6,9)],[0,2,1]),tense=(57,90,[(0,3,7),(8,12,15),(5,8,12),(7,11,14)],[0,0,1,0,2,0]),grand=(60,94,[(0,4,7),(7,11,14),(9,12,16),(5,9,12)],[0,1,2,1]))
+KEY=dict(playful=(62,104,[(0,4,7),(9,12,16),(5,9,12),(7,11,14)],[0,2,1,2,0,1,2,1]),tender=(60,76,[(0,4,7),(4,7,11),(5,9,12),(5,8,12)],[0,1,2,1]),gentle=(60,76,[(0,4,7),(4,7,11),(5,9,12),(5,8,12)],[0,1,2,1]),curious=(65,92,[(0,4,7),(2,6,9),(0,4,11),(2,6,9)],[0,2,1]),tense=(57,90,[(0,3,7),(8,12,15),(5,8,12),(7,11,14)],[0,0,1,0,2,0]),grand=(60,94,[(0,4,7),(7,11,14),(9,12,16),(5,9,12)],[0,1,2,1]))
 hz=lambda m:440*2**((m-69)/12)
 @functools.lru_cache(256)
 def note(kind,m,sec):
@@ -85,11 +85,11 @@ def note(kind,m,sec):
     if kind=='bass':t=tt(sec);return (np.sin(2*np.pi*f*t)+.25*np.sin(4*np.pi*f*t))*np.minimum(1,t/.012)*np.exp(-t/(sec*.55))*np.minimum(1,(sec-t)/.03)
     t=tt(sec);return sum(np.sin(2*np.pi*f*d*t+i)*g for i,(d,g) in enumerate(((1,.5),(1.003,.35),(.997,.35),(2.001,.12))))*np.sin(np.pi*np.minimum(1,t/sec))**.5
 def bed(sec,mood,seed):
-    """A soft plucked theme with bass and pad that resolves on the last bar."""
+    """A soft plucked theme with bass and pad that resolves on the last bar. “gentle” has no pad: its slow swells can sound like voices singing under the narrator."""
     root,bpm,chords,pat=KEY[mood];r=rnd((mood,seed));beat=60/bpm;bar=beat*4;x=np.zeros((N(sec)+N(2),2));b=0
     while b*bar<sec:
         last=sec-b*bar<=bar*1.35;ch=chords[0] if last else chords[b%4];at=b*bar;ring=max(bar,sec-at+.6) if last else bar*1.12
-        for i,q in enumerate(ch):p=note('pad',root-12+q,round(ring,2));put(x[:,0],p,at,.05*(1.1-.2*i));put(x[:,1],p,at,.05*(.9+.2*i))
+        for i,q in enumerate(ch if mood!='gentle' else ()):p=note('pad',root-12+q,round(ring,2));put(x[:,0],p,at,.05*(1.1-.2*i));put(x[:,1],p,at,.05*(.9+.2*i))
         put(x[:,0],note('bass',root-24+ch[0],round(min(ring,bar*.95),2)),at,.17);put(x[:,1],note('bass',root-24+ch[0],round(min(ring,bar*.95),2)),at,.17)
         if last:[(put(x[:,0],note('pluck',root+12+q,1.6),at+i*.09,.15),put(x[:,1],note('pluck',root+12+q,1.6),at+i*.09,.17)) for i,q in enumerate(ch)];break
         step=beat/2;k=0
@@ -129,7 +129,7 @@ def level(x):
     h=R//20;x=x if len(x)>=h else np.pad(x,(0,h-len(x)));return float(np.sqrt(np.mean(x[:len(x)//h*h].reshape(-1,h)**2,1).max()))+1e-9
 
 # ---- what makes a sound ----------------------------------------------------------------------------
-FLOOR=dict(mainstreet='dirt',farm='dirt',desert='dirt',mountain='dirt',carnival='dirt',castle='tile',citystreet='tile',trainstation='tile',rooftop='tile',factory='metal',prison='tile',shop='tile',diner='tile',bank='tile',museum='tile',casino='dirt')
+FLOOR=dict(mainstreet='dirt',farm='dirt',desert='dirt',mountain='dirt',carnival='dirt',castle='tile',citystreet='tile',trainstation='tile',rooftop='tile',factory='metal',prison='tile',shop='tile',diner='tile',bank='tile',museum='tile',casino='dirt',church='tile',church_old='tile',church_below='tile',church_1995='dirt')
 # who does it: (sound, gain in dB beside the effects level, importance 1 to 3)
 PERSON=dict(jump=[('whoosh',-4,2)],hop=[('whoosh',-8,1)],fall=[('whoosh',-6,1),('impact',2,3,.6)],faint=[('impact',0,3,.6)],slam=[('impact',3,3)],stomp=[('impact',0,3)],knock=[('wood',0,3),('wood',0,3,.2),('wood',0,3,.4)],bonk=[('impact',0,3),('ding',-6,2,.05)],press=[('click',0,3)],throw=[('whoosh',-2,2)],grab=[('cloth',-4,1,.2)],take=[('cloth',-4,1,.2)],give=[('cloth',-6,1,.3)],put=[('thud',-5,1,.4)],push=[('scrape',-3,2)],pull=[('scrape',-3,2)],pop=[('pop',0,2)],spin=[('whoosh',-4,2)],type=[('tick',-2,1),('tick',-2,1,.12),('tick',-3,1,.25),('tick',-2,1,.36)],write=[('paper',-8,1)],laugh=[],facepalm=[('slap',-3,2,.2)],clap=[('slap',-4,2,.2),('slap',-4,2,.45),('slap',-4,2,.7)],salute=[('cloth',-6,1)],gasp=[],drink=[('slosh',-4,1)],getup=[('cloth',-5,1)],sit=[('creak',-6,1,.3)])
 THING=dict(pop=[('pop',0,2)],drop_in=[('whoosh',-6,1),('impact',2,3,.34)],slide_in=[('whoosh',-3,2)],fly_in=[('whoosh',-1,2)],hide=[('pop',-4,1)],shake=[('rattle',-2,2)],rattle=[('rattle',0,2)],slide=[('scrape',-4,2)],toss=[('whoosh',-5,1)],fall=[('impact',1,3,.5)],tilt=[('creak',-4,1)],grow=[('boing',-4,2)],shrink=[('boing',-6,1)],launch=[('whoosh',2,3),('rumble',-4,2)],drop=[('thud',0,2,.35)],swing=[('creak',-5,1)],roll=[('scrape',-6,1)],open=[('creak',0,3)],close=[('wood',1,3,.2)],on=[('click',0,3)],off=[('click',0,3)],flicker=[('buzz',-6,1)],bounce=[('boing',-3,2)],hit=[('impact',1,3)],spin=[('whoosh',-7,1)])
@@ -156,7 +156,7 @@ def cues(scene):
                 if do in('walk','run','sneak','enter','exit','chase','flee'):
                     gap={'run':.2,'chase':.2,'flee':.2,'sneak':.5}.get(do,.33);n=min(14,int(a.get('for',1.0)/gap));f=FLOOR.get(s['set'],'wood');add([(f,-9 if do!='run' else -6,1,.08+gap*j) for j in range(n)],t)
                 else:
-                    add(PERSON.get(do,[]),t);m=MATERIAL.get(types.get(a.get('item') or a.get('to')))
+                    add(PERSON.get(do,[]),t);what=a.get('item') or a.get('to');m=MATERIAL.get(types.get(what) if isinstance(what,str) else None)
                     if m and do in('grab','take','give','put','slam','present'):add([(m,-1,2,.22)],t)
             else:add(THING.get(do,[]),t)
     out.sort(key=lambda c:(c['t'],-c['weight']));keep=[]
@@ -184,15 +184,22 @@ def squeeze(x,ratio=3.0):
 def spoken(x):
     """Loudness of the voice while it speaks."""
     h=R//20;m=np.sqrt(np.mean(x[:len(x)//h*h].reshape(-1,h)**2,1));m=m[m>m.max()*.1] if len(m) and m.max()>1e-6 else m;return float(np.sqrt(np.mean(m**2))) if len(m) else 0
+def loudspeaker(x):
+    """A voice as a station loudspeaker gives it: a narrow band, a little grit and the short echo of a tunnel, as loud as before."""
+    y=band(x,380,3600,3);y=np.tanh(y/(np.abs(y).max()+1e-9)*1.6);out=np.zeros(len(y)+N(.45));put(out,y,0)
+    for at,g in((.041,.3),(.083,.21),(.137,.14),(.211,.09),(.304,.05)):put(out,band(y,None,2400),at,g)
+    return out*(spoken(x)/(spoken(out) or 1))
 def mix(scene,lines,out,mood='playful',seed='',gain=1.0):
     """Narrator first, effects about 12 dB and music about 20 dB below, then -14 LUFS with -2 dB peaks."""
     import audio
-    out=Path(out);n=N(scene['duration']);say=np.zeros(n)
+    out=Path(out);n=N(scene['duration']);say,soft=np.zeros(n),np.zeros(n)
     for v in lines:
         x,rate=audio.read_wav(Path(v['path']));x=(x if x.ndim==1 else x.mean(1)).astype(float)
         if rate!=R:x=audio.upsample(x,rate,R)
-        put(say,x,v['start'])
-    say=squeeze(say);ref=spoken(say) or .08;say*=.1/ref;ref=.1;eff=np.zeros((n,2));rows=cues(scene);used=set();stand=set()
+        if v.get('speaker'):x=loudspeaker(x)
+        put(soft if v.get('soft') else say,x,v['start'])
+    say=(squeeze(say) if say.any() else say)+(squeeze(soft,1.5) if soft.any() else soft);   # a directed take keeps more of its own quiet and loud
+    ref=spoken(say) or .08;say*=.1/ref;ref=.1;eff=np.zeros((n,2));rows=cues(scene);used=set();stand=set()
     for i,c in enumerate(rows):
         x=recording(c['name']) if c['name'] in RECORDED else None
         if x is None:x=fx(c['name'] if c['name'] in SYNTH else 'thud',i%7);stand.add(c['name'])

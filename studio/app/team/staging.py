@@ -16,7 +16,7 @@ def judge(p,s,rows,n):
     if sum(bool(r.get('wall')) for r in rows)*2>len(rows):add('The camera is inside a wall.')
     if sum(r['bright']<.06 for r in rows)*2>len(rows):add('The picture is almost black.')
     return out
-def inputs(p):return [p['board'],p.get('voices'),(p.get('takes') or {}).get('lines')]
+def inputs(p):return [p['board'],p.get('voices'),(p.get('takes') or {}).get('lines'),*([scene.chosen(p)] if scene.chosen(p) else [])]
 def run(p,ctx):
     tl=scene.timeline(p,ctx.folder);size=SIZES[p['brief']['format']];sc=scene.engine_scene(p,tl,size);samples=[dict(index=i,times=looks(s,t['length'])) for i,(s,t) in enumerate(zip(sc['shots'],tl['shots']))]
     ctx.note('Measuring every scene in the engine',.1,True);got,warn=animator.report(p,ctx,sc,samples);notes=[x for i,s in enumerate(sc['shots']) for x in judge(p,s,got[i],i+1)]+[dict(shot=None,n=None,level='warn',text='The engine says: '+w[:200]) for w in warn]

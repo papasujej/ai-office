@@ -4,10 +4,8 @@ desktop.ini
 __pycache__/
 Finished videos/
 studio/app/.venv/
-studio/app/.venv-narrator/
 studio/app/.setup-cache/
 studio/app/.setup-done
-studio/app/.small-voices
 studio/app/models/
 studio/app/data/
 studio/engine/node_modules/

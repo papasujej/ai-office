@@ -1,6 +1,7 @@
 """Opens and closes AI Office on Windows and on the Mac. Standard library only.
   launch.py open [--no-browser]   start the local service if needed and open the page
   launch.py stop                  end the service
+  launch.py busy                  for the Mac app: 0 a film is being made, 1 nothing is, 3 it does not answer
 AI_OFFICE_PORT is for tests only. With it the service is started directly, also on the Mac."""
 import contextlib,csv,hashlib,json,os,re,signal,socket,subprocess,sys,time,urllib.request
 from pathlib import Path
@@ -54,7 +55,7 @@ def running_here():
     return False
 def busy():
     """Is a film being made right now?"""
-    d=get('/api');return isinstance(d,dict) and any(p.get('status') in('queued','working') for p in d.get('projects') or [])
+    d=get('/api');return isinstance(d,dict) and any(p.get('status') in('queued','working') for key in ('projects','scripts') for p in d.get(key) or [])
 def listener():
     """Process number of the program that listens on the port, or None."""
     if host.WIN:
@@ -138,5 +139,6 @@ def main(a):
     if op=='stop':
         if not health() and not running_here():say('AI Office is not running.');return 0
         ok=stop();say('AI Office is closed.' if ok else f'AI Office could not be closed. Restart {host.HERE}.');return 0 if ok else 1
+    if op=='busy':return 1 if not taken() else 3 if not isinstance(get('/api'),dict) else 0 if busy() else 1
     say('Use open or stop.');return 2
 if __name__=='__main__':sys.exit(main(sys.argv[1:]))

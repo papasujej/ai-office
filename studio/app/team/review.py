@@ -23,12 +23,20 @@ def motion(f,tl,size):
         if black>(.35 if fades else .05):out.append(issue('black','fix',f'Scene {s["n"]} is black for part of its length.',s))
         if best/10>=1.2:out.append(issue('frozen','fix' if best/10>2.2 else 'watch',f'Scene {s["n"]} holds still for {best/10:.1f} seconds.',s))
     if len(g) and g[0].mean()<8:out.append(issue('opening','fix','The film opens on a black frame. The first picture is what people see before they decide to watch.',tl['shots'][0],0,change='Start straight on the picture instead of fading in.'))
+    if len(g)>6 and (sharp:=[float(np.abs(np.diff(x.astype(float),axis=0)).mean()+np.abs(np.diff(x.astype(float),axis=1)).mean()) for x in g[:7]])[0]<.5*max(sharp):out.append(issue('opening','watch','The very first frame is blurred. It is the still that people see before they decide to watch.',tl['shots'][0],0,change='Open on a picture that stands, without a fast move at the start.'))
     return out,rows
-def sound(f,tl):
+def sound(f,tl,filipino=False):
     """Does the finished audio say the script, in time with the captions, at the right level?"""
     import audio,textkit,difflib
     out=[];want=[(re.sub("[^a-z0-9']",'',w['text'].lower()),s['start']+w['start'],s) for s in tl['shots'] for w in s['said']];facts={}
-    if want:
+    if want and filipino:   # the listener knows only English, so every line is looked up in the finished mix by its own words
+        ears=audio.Ears();x=audio.decode(f,16000);off=[]
+        for s in tl['shots']:
+            for r in s['rows']:
+                a=max(0,s['start']+r['start']-.15);got=ears.align(x[int(a*16000):int((s['start']+r['start']+r['seconds']+.15)*16000)],r['text']);off+=[a+g['start']-s['start']-w['start'] for g,w in zip(got,r['words'])]
+        mid=statistics.median(off);wide=sorted(abs(d-mid) for d in off)[int(len(off)*.9)];facts.update(words=len(want),caption_offset=round(mid,3),caption_spread=round(wide,3))
+        if abs(mid)>.18:out.append(issue('sync','fix',f'Captions sit {abs(mid):.2f} seconds {"early" if mid>0 else "late"} against the voice.'))
+    elif want:
         ears=audio.Ears();a=[w[0] for w in want];best=None
         # The script as a hint spells the names right, but now and then makes the listener skip whole lines. Then it listens again without the hint.
         for hint in(' '.join(w['text'] for s in tl['shots'] for w in s['said'])[:600],None):
@@ -66,26 +74,30 @@ def seek(p,ctx,tl,size):
     T=tl['duration'];r=animator.engine(ctx,dict(mode='seek',scene=scene.engine_scene(p,tl,size),size=[270,480] if size[1]>size[0] else [480,270],ss=1,times=[round(T*k,3) for k in(.05,.35,.6,.95)]))
     r=[x for x in r if x['event']=='seek'];return max((v for x in r for v in x['max'])),max((v for x in r for v in x['share']))
 SAME=.0003   # some graphics chips draw a few edge pixels differently each time. A pose that is really off changes far more than 3 pixels in 10,000
-def flow(ctx,f):
-    """The motion test for a finished film, run beside the app with the same Python. (issues, its numbers)"""
+HELD=('seconds per new composition','average moving area %')   # what a still camera lowers by itself
+SHORT=HELD+('anything moving %','movement besides the camera %','dead frames %')   # shares of a whole film: one held close-up fills a quarter of a seven-second preview
+def flow(ctx,f,directed=False,short=False):
+    """The motion test for a finished film, run beside the app with the same Python. (issues, its numbers) A directed film holds some pictures on purpose, so its pace and moving area are reported and do not stop it. Everything else counts the same. A short preview of directed scenes stops only for a picture that freezes (the longest dead stretch) or for hard cuts; the finished film answers for the shares."""
+    held=() if not directed else SHORT if short else HELD
     tool=place('AI_OFFICE_TOOLS',REPO/'tools')/'motion_check.py';out=ctx.folder/'jobs'/f'motion-{secrets.token_hex(4)}.json';out.parent.mkdir(exist_ok=True)
     if not tool.exists():return [issue('flow','fix','The motion test is missing, so movement was not judged.',change=f'Put motion_check.py back at {tool}.')],{}
     env=dict(os.environ,PATH=os.pathsep.join(dict.fromkeys([str(Path(host.tool('ffmpeg')).parent),*os.environ.get('PATH','').split(os.pathsep)])))
     try:code,_,err=ctx.process([sys.executable,'-B',tool,f,'--json',out],env=env,timeout=900);r=read(out) if out.exists() else None
     finally:host.drop(out)
     if not r:return [issue('flow','fix','The motion test could not read the film.',change=err.strip()[-200:])],{}
-    return [issue('flow','fix',f'Motion test: {g["name"]} is {g["value"]:g}, the target is {g["target"]}.') for g in r['gate'] if not g['pass']],{k:r[k] for k in('pass','gate','advice')}
+    return [issue('flow','watch' if g['name'] in held else 'fix',f'Motion test: {g["name"]} is {g["value"]:g}, the target is {g["target"]}.'+(' The director holds pictures on purpose.' if g['name'] in held else '')) for g in r['gate'] if not g['pass']],{k:r[k] for k in('pass','gate','advice')}
 def inspect(p,ctx,tl,cut,folder):
     size=SIZES[p['brief']['format']];found=[];facts={};b=p['board']['scenes'];tl=dict(tl,shots=[dict(s,n=i+1,soft=bool((b[i].get('in') or {}).get('kind') in('iris','dissolve') or b[i].get('ending'))) for i,s in enumerate(tl['shots'])]);ctx.note('Checking motion in every scene',.1,True)
     with animator.heavy(ctx):
-        a,rows=motion(folder/'clean.mp4',tl,size);found+=a;facts['motion']=rows;ctx.note('Running the motion test',.25,True);a,facts['flow']=flow(ctx,folder/'clean.mp4');found+=a
-        ctx.note('Listening to the finished mix',.5,True);a,f=sound(folder/'captioned.mp4',tl);found+=a;facts.update(f)
+        a,rows=motion(folder/'clean.mp4',tl,size);found+=a;facts['motion']=rows;ctx.note('Running the motion test',.25,True);a,facts['flow']=flow(ctx,folder/'clean.mp4',any(s.get('directed') for s in b));found+=a
+        ctx.note('Listening to the finished mix',.5,True);a,f=sound(folder/'captioned.mp4',tl,bool(p['brief'].get('reel')));found+=a;facts.update(f)
     ctx.note('Measuring caption positions',.75,True);a,f=safe(folder/'clean.mp4',folder/'captioned.mp4',tl,scene.cues(tl),size);found+=a;facts.update(f)
     facts['seek'],facts['seek_share']=seek(p,ctx,tl,size)
     if facts['seek_share']>SAME:found.append(issue('seek','fix','The animation is not repeatable when jumping to a frame.'))
     if tl['shots'][-1]['length']<2.4:found.append(issue('ending','watch',f'The last scene is only {tl["shots"][-1]["length"]:.1f} seconds. Consider holding it longer.',tl['shots'][-1]))
     if cut.get('stand_ins'):found.append(issue('sound','watch','These sounds are made by code, without a recording: '+', '.join(cut['stand_ins'])+'.'))
-    for c in (p.get('concept') or {}).get('claims') or []:found.append(issue('fact','watch' if c['verdict']=='supported by a source' else 'judge',f'“{c["claim"]}” is {c["verdict"]}. {c.get("note","")}'))
-    if tl['duration']>60:found.append(issue('length','fix',f'The film runs {tl["duration"]:.0f} seconds. A Short in this series stays under 60. Shorten a line or raise the narrator speed.'))
+    for c in (p.get('concept') or {}).get('claims') or []:found.append(issue('fact','watch' if c['verdict'].startswith('supported by') else 'judge',f'“{c["claim"]}” is {c["verdict"]}. {c.get("note","")}'))
+    most=((p.get('concept') or {}).get('script') or {}).get('most',60)
+    if tl['duration']>most:found.append(issue('length','fix',f'The film runs {tl["duration"]:.0f} seconds. A Short in this series stays under {most}. Shorten a line or raise the narrator speed.'))
     found.append(issue('picture','judge','Pictures were measured but not looked at. Watch the cut yourself.'))
     return dict(issues=sorted(found,key=lambda x:({'fix':0,'judge':1,'watch':2}[x['level']],x['t'])),facts=facts,at=time.time())

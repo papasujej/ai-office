@@ -6,7 +6,7 @@ WIN=os.name=='nt'
 MAC=sys.platform=='darwin'
 NAME='Windows' if WIN else 'Mac'
 HERE='this PC' if WIN else 'this Mac'
-SETUP,OPEN=(n+('.cmd' if WIN else '.command') for n in('Set up AI Office','Open AI Office'))
+SETUP,OPEN,KEYFILE=(n+('.cmd' if WIN else '.command') for n in('Set up AI Office','Open AI Office','Add Google key'))
 FOLDERS='File Explorer' if WIN else 'Finder'
 NO_WINDOW,NEW_GROUP=0x08000000,0x00000200   # CREATE_NO_WINDOW, CREATE_NEW_PROCESS_GROUP
 

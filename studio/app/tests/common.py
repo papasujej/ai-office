@@ -59,6 +59,53 @@ def cmd(name,*args,**kw):
     return subprocess.run([host.tool(name) or name,*map(str,args)],capture_output=True,**host.flags(),**kw)
 def probe(f):
     d=json.loads(cmd('ffprobe','-v','error','-count_packets','-show_entries','stream=codec_type,codec_name,width,height,r_frame_rate,nb_read_packets,sample_rate,channels:format=duration','-of','json',f,check=True).stdout);v=next(s for s in d['streams'] if s['codec_type']=='video');a=next((s for s in d['streams'] if s['codec_type']=='audio'),None);return dict(width=v['width'],height=v['height'],fps=eval(v['r_frame_rate']),frames=int(v['nb_read_packets']),video=v['codec_name'],audio=a and a['codec_name'],rate=a and int(a['sample_rate']),channels=a and a['channels'],seconds=float(d['format']['duration']))
+def _speak(text,to):
+    if not host.WIN:return subprocess.run(['say','-r','180','-o',str(to),'--data-format=LEI16@24000','--',text],check=True)
+    code="Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;$s.SetOutputToWaveFile($env:SPEAK_TO,(New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(24000,'Sixteen','Mono')));$s.Speak($env:SPEAK);$s.Dispose()"
+    subprocess.run(['powershell.exe','-NoProfile','-Command',code],env=dict(os.environ,SPEAK=text,SPEAK_TO=str(to)),check=True,stdin=subprocess.DEVNULL)
+class Google:
+    """A stand-in for Google's speech service on this computer. It answers in the documented shape: every word is .3 s of tone and .1 s of silence, or, with words=True, the text really spoken by the voice of the system itself, for tests that listen to the film. Nothing leaves this computer."""
+    def __init__(self,words=False):
+        import base64,hashlib,io,threading
+        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+        import numpy as np,soundfile as sf
+        from team import google
+        me=self;self.how='ok';self.asked=[]
+        class H(BaseHTTPRequestHandler):
+            def log_message(self,*a):pass
+            def out(self,code,d,head={}):
+                b=d if isinstance(d,bytes) else json.dumps(d).encode();self.send_response(code);[self.send_header(*x) for x in head.items()];self.send_header('Content-Length',str(len(b)));self.end_headers()
+                try:self.wfile.write(b)
+                except OSError:pass
+            def do_GET(self):
+                if self.headers.get('x-goog-api-key')!='stand-in':return self.out(401,dict(error=dict(message='no key')))
+                if self.path.startswith('/v1beta/voices'):return self.out(200,dict(voices=[dict(id=n.lower(),display_name=n) for n in google.VOICES]))
+                m=self.path.rsplit('/',1)[1];self.out(*((404,dict(error=dict(code=404,message='model not found',status='NOT_FOUND'))) if me.how=='nolite' and 'lite' in m else (200,dict(name='models/'+m))))
+            def do_POST(self):
+                q=json.loads(self.rfile.read(int(self.headers['Content-Length'])));c=q['input'][0]['content'][0];r=dict(path=self.path,key=self.headers.get('x-goog-api-key'),model=q['model'],voice=q['generation_config']['speech_config'][0]['voice'],text=c['text'],style=next((a['style'] for a in c.get('annotations',[])),''),body=q);me.asked.append(r);h=me.how
+                if h=='down':return self.out(503,dict(error=dict(message='overloaded')))
+                if h=='garbage':return self.out(200,b'<html>')
+                if h=='silent':return self.out(200,dict(steps=[dict(type='model_output',content=[dict(type='text',text='no')])]))
+                if h=='refuse':return self.out(400,dict(error=dict(code=400,message='this text cannot be spoken',status='INVALID_ARGUMENT')))
+                if h=='badkey':return self.out(400,dict(error=dict(code=400,message='API key not valid.',status='INVALID_ARGUMENT')))
+                if h=='daily':return self.out(429,dict(error=dict(code=429,message='Quota exceeded: requests per day',status='RESOURCE_EXHAUSTED')))
+                if h=='minute':me.how='ok';return self.out(429,dict(error=dict(code=429,message='Too many requests per minute',status='RESOURCE_EXHAUSTED')),{'Retry-After':'1'})
+                if h=='hang':time.sleep(60)
+                if h=='slow':time.sleep(1.2)
+                if words:
+                    with tempfile.TemporaryDirectory() as t:w=Path(t)/'a.wav';_speak(r['text'],w);return self.out(200,dict(steps=[dict(type='model_output',content=[dict(type='audio',mime_type='audio/wav',data=base64.b64encode(w.read_bytes()).decode())])]))
+                n=len(r['text'].split());tone=120+int(hashlib.sha1((r['style']+str(len(me.asked))).encode()).hexdigest()[:2],16);R=24000;t=np.arange(7200)
+                one=np.concatenate([.2*np.sin(2*np.pi*tone*t/R)*np.minimum(1,np.minimum(t/450,(7200-t)/450)),np.zeros(2400)]);f=io.BytesIO();sf.write(f,np.tile(one,n).astype('float32'),R,format='WAV',subtype='PCM_16')
+                self.out(200,dict(steps=[dict(type='thought'),dict(type='model_output',content=[dict(type='audio',mime_type='audio/wav',data=base64.b64encode(f.getvalue()).decode())])]))
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),H);self.server.daemon_threads=True;threading.Thread(target=self.server.serve_forever,daemon=True).start();os.environ['AI_OFFICE_GOOGLE_URL']=f'http://127.0.0.1:{self.server.server_port}'
+class Ears:
+    """Stands in for the word timing: it knows the rhythm of the stand-in voice."""
+    def align(self,x,text):return [dict(text=w,start=round(i*.4+.02,3),end=round(i*.4+.3,3)) for i,w in enumerate(text.split())]
+    def words(self,*a,**k):return []
+    @classmethod
+    def use(cls):
+        import audio
+        audio.Ears=cls;audio.word_times=lambda line,heard:(cls().align(None,line['text']),1.0);audio.decode=lambda f:None
 def port():
     with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 class Server:

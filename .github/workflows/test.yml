@@ -4,7 +4,7 @@
 # loads, the studio starts, opens and stops, the rules hold, and a film goes from script to exported files without anybody helping.
 # What it does not prove: these machines have no real graphics chip, so frames are drawn in software (Windows: the Direct3D path on
 # Microsoft's WARP, Mac: SwiftShader). Speed and picture on a real graphics chip, security warnings after a browser download, the winget
-# question, a real Ollama model and the Mac-only narrators need a person at a real computer.
+# question, a real Ollama model and Google's real voices need a person at a real computer. A stand-in on the same machine speaks here.
 name: test
 on:
   push:
@@ -167,7 +167,7 @@ jobs:
           TMPDIR: ${{ env.FILMS }}
         run: |
           bad=
-          for t in hosts rules adapter alone numbers; do
+          for t in keys hosts rules adapter alone numbers voices; do
             echo "::group::tests.$t"
             "$PY" -B -m tests.$t 2>&1 | tee "$OUT/tests-$t.log" || bad="$bad $t"
             echo "::endgroup::"
@@ -195,7 +195,7 @@ jobs:
           AI_OFFICE_SOFTWARE: '1'
           AI_OFFICE_TEST_KEEP: '1'
         run: '"$PY" -B -m tests.flow 2>&1 | tee "$OUT/tests-flow.log"'
-      - name: Do the voices work in a folder with other letters? (Windows, for information)
+      - name: Does the word timing work in a folder with other letters? (Windows, for information)
         # A Windows user name such as José puts such letters in the path. The setup warns about it.
         if: ${{ !cancelled() && runner.os == 'Windows' && matrix.film == 'restart' && steps.again.outcome == 'success' }}
         continue-on-error: true

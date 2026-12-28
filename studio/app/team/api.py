@@ -3,9 +3,9 @@ import shutil,socket,socketserver,sys,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import parse_qs,unquote,urlparse
 from .core import *
-from . import analytics,brain,delegate,delivery,host,producer as P,revise,scene,skill,story,voice
+from . import analytics,brain,delegate,delivery,google,host,producer as P,revise,scene,skill,sonnet,story,studio,voice
 from . import board as bd
-VERSION='3.0'
+VERSION='3.2'
 WEB=Path(os.environ.get('AI_OFFICE_WEB') or ROOT/'web')
 OLD={'renderer','engine','style','mode3d','assets','camera_preset','index','motion','catalog','auto','count'}
 def step(p,fresh):
@@ -18,9 +18,10 @@ def nxt(p,fresh):
     """The one thing to do next, in the owner's words."""
     j=p.get('job') or {};st=j.get('status');ok=P.concept_ok(p)
     if st in('queued','working'):return dict(op='wait',label='Working…' if st=='working' else 'Waiting for its turn')
-    if st in('blocked','interrupted','cancelled') and j.get('kind')!='voices':
+    if st in('blocked','interrupted','cancelled') and j.get('kind') not in('voices','takes','import','direct'):   # those have their own Retry, so a voice that failed never stands in the way of the film
         r=dict(op='resume',label='Resume' if st!='blocked' else 'Retry',why=j.get('error'),fix=j.get('fix'))
         if j.get('stage')=='preview' and st=='blocked' and 'motion preview did not pass' in (j.get('error') or ''):r['force']='Continue anyway'
+        if j.get('kind')=='concept' and p.get('concept') and not ok:r['keep']='Approve this story'
         return r
     if not p.get('concept'):return dict(op='concept',label='Find a story')
     if p.get('proposal') and not p['proposal']['empty']:return dict(op='apply',label='Apply this change')
@@ -32,8 +33,9 @@ def nxt(p,fresh):
     return dict(op='reveal',label=f'Show in {host.FOLDERS}')
 def view(p):
     """Everything the page needs for one film, computed fresh from the saved record."""
-    d=store.folder(p['id']);fresh=P.fresh(p) if p.get('board') else False;r={k:p.get(k) for k in('id','title','rev','created','updated','brief','writer','concept','voices','auditions','board','staging','thumbs','preview','takes','revisions','job','events','exports','hidden','test')};c=r['concept']
-    if c and c.get('film'):r['concept']={k:v for k,v in c.items() if k!='film'}
+    d=store.folder(p['id']);fresh=P.fresh(p) if p.get('board') else False;r={k:p.get(k) for k in('id','title','rev','created','updated','brief','writer','concept','voices','auditions','board','staging','thumbs','preview','takes','revisions','job','events','exports','hidden','test','scratch')};c=r['concept']
+    if c:r['concept']={k:v for k,v in c.items() if k not in('film','board')}   # the page reads scenes from the film's own board
+    if (r['brief'] or {}).get('reel'):r['brief']=dict(r['brief'],reel=True)
     pr=p.get('proposal');r['proposal']={k:v for k,v in pr.items() if k not in('board','voices')} if pr else None;r['fresh']=fresh;r['ahead']=P.office.ahead(p['id']);r['progress']=P.progress(p);r['approval']=dict(concept=P.concept_ok(p),concept_key=P.concept_key(p),final=p['approval'].get('final'))
     r['stages']=[dict(name=n,agent=P.STAGES[n].agent,task=P.TASK[n],**{k:v for k,v in ((p.get('stages') or {}).get(n) or {}).items() if k not in('input','agent')}) for n in P.STAGES]
     r['cuts']=[]
@@ -44,17 +46,22 @@ def view(p):
             tl=scene.timeline(p,d);r['timeline']=dict(duration=tl['duration'],shots=[dict(id=s['id'],n=s['n'],start=s['start'],length=s['length'],lines=[{k:l[k] for k in('id','who','text','start','seconds','ready')} for l in s['rows']]) for s in tl['shots']])
             if p.get('cuts') and not fresh:r['pending']=P.pending(p,tl)
         except (Bad,Blocked) as e:r['trouble']=str(e)   # the film stays readable, and the reason is shown
-    r['step']=step(p,fresh);r['next']=nxt(p,fresh);return r
+    r['plan']=sonnet.view(p) if not r.get('trouble') else None;r['studio']=studio.view(p);r['step']=step(p,fresh);r['next']=nxt(p,fresh);return r
 def row(p):
     fresh=P.fresh(p) if p.get('board') else False;j=p.get('job') or {};c=(p.get('cuts') or [None])[-1];t=p.get('thumbs') or {};b=p.get('board');first=b and t.get(b['scenes'][0]['id']);img=f'/media/{p["id"]}/cuts/{c["n"]}/cover.jpg' if c else f'/media/{p["id"]}/thumbs/{first}' if first else None
-    return dict(id=p['id'],title=p['title'],updated=p['updated'],step=step(p,fresh),status=j.get('status'),note=j.get('note') if j.get('status') in('queued','working') else j.get('error'),image=img,seconds=c and c['seconds'],cuts=len(p.get('cuts') or []),next=nxt(p,fresh)['label'],exported=bool(p.get('exports')),test=bool(p.get('test')),ahead=P.office.ahead(p['id']),progress=P.progress(p),seen=bool(c and c.get('seen')))
-def overview():return dict(app=NAME,version=VERSION,projects=[row(p) for p in store.all() if not p.get('hidden')],skill=skill.report(),settings=brain.settings())
+    return dict(id=p['id'],title=p['title'],updated=p['updated'],step=step(p,fresh),status=j.get('status'),note=j.get('note') if j.get('status') in('queued','working') else j.get('error'),image=img,seconds=c and c['seconds'],cuts=len(p.get('cuts') or []),next=nxt(p,fresh)['label'],exported=bool(p.get('exports')),test=bool(p.get('test')),reel=bool(p['brief'].get('reel')),ahead=P.office.ahead(p['id']),progress=P.progress(p),seen=bool(c and c.get('seen')))
+def overview():return dict(app=NAME,version=VERSION,projects=[row(p) for p in store.all() if not p.get('hidden') and not p.get('scratch')],scripts=[dict(id=p['id'],title=p['title'],updated=p['updated'],status=(p.get('job') or {}).get('status'),passages=len(p['studio']['passages']),chosen=len(scene.chosen(p)),voice=voice.label(p['voices']['narrator'])) for p in store.all() if p.get('scratch') and not p.get('hidden')],skill=skill.report(),settings=brain.settings())
 def options():
-    v=bd.vocabulary();here=voice.available();return dict(sets={k:dict(doc=s.get('doc',''),marks=list(s['marks']),props=list(s['props'])) for k,s in v['sets'].items()},**{k:list(v[k]) for k in('lights','props','acts','faces','moods','fx','bursts')},camera=v['camera'],transitions=bd.MIX,endings=bd.ENDINGS,music=bd.MUSIC,crowds=bd.CROWDS,doing=bd.DOING,prop_acts=list(bd.PROP_ACTS),voices=[dict(name=k,label=x,ready=k in here,narrator=k in voice.narrators()) for k,x in voice.everyone().items()],system=host.NAME,here=host.HERE,folders=host.FOLDERS)
+    v=bd.vocabulary();here=voice.available();gen=None
+    if brain.CLAUDE:
+        from . import history
+        gen=history.options()
+    return dict(history=gen,reels=None,studio=dict(studio.options(),**voice.status()),director=sonnet.status(),sets={k:dict(doc=s.get('doc',''),marks=list(s['marks']),props=list(s['props'])) for k,s in v['sets'].items()},**{k:list(v[k]) for k in('lights','props','acts','faces','moods','fx','bursts')},camera=v['camera'],transitions=bd.MIX,endings=bd.ENDINGS,music=bd.MUSIC,crowds=bd.CROWDS,doing=bd.DOING,prop_acts=list(bd.PROP_ACTS),voices=[dict(name=k,label=x,ready=k in here,narrator=k in voice.narrators(),filipino=voice.filipino(k),now=not voice.retired(k)) for k,x in voice.everyone().items()],system=host.NAME,here=host.HERE,folders=host.FOLDERS)
 def storage():
     size=lambda d:sum(f.stat().st_size for f in d.rglob('*') if f.is_file()) if d.exists() else 0
     return dict(free=shutil.disk_usage(ROOT).free,films=[dict(id=p['id'],title=p['title'],bytes=size(store.folder(p['id']))) for p in store.all()],finished=size(SHELF),data=str(DATA),shelf=str(SHELF))
-FIELDS=dict(create={'topic','story','choices','format'},seen={'id','cut','token'},concept={'id','rev','fields'},redo={'id','rev','topic','story','choices'},approve={'id','rev','key'},resume={'id','force'},stop={'id'},scenes={'id','rev','board'},voice={'id','rev','who','voice'},audition={'id','who','names'},note={'id','rev','text'},apply={'id','rev','proposal'},discard={'id','rev'},update={'id','rev'},restore={'id','rev','cut'},approve_cut={'id','rev','cut','token','watched','review'},export={'id'},reveal={'id','token'},hide={'id'},settings={'writer','local_model','narrator'},writers=set(),check=set(),numbers={'row'},import_numbers={'text','seven'},drop_numbers={'title'})
+FIELDS=dict(create={'topic','story','choices','format','history','say','from'},voice_direct={'id','rev'},voice_take={'id','rev','passages','n'},voice_set={'id','rev','passage','fields'},voice_said={'id','rev','said'},voice_use={'id','rev','passage','take'},voice_use_all={'id','rev'},voice_undo={'id','rev'},voice_line={'id','rev','line'},voice_import={'id','rev','passage','line','audio'},preview_voice={'name','text','say','stamp'},voices_check=set(),voice_script={'id','rev','script'},direct={'id','rev','scene','text'},shot_ok={'id','rev','scene','on'},plan_swap={'id','rev'},director_check=set(),seen={'id','cut','token'},concept={'id','rev','fields'},redo={'id','rev','topic','story','choices'},approve={'id','rev','key'},resume={'id','force'},stop={'id'},scenes={'id','rev','board'},voice={'id','rev','who','voice'},audition={'id','who','names'},note={'id','rev','text'},apply={'id','rev','proposal'},discard={'id','rev'},update={'id','rev'},restore={'id','rev','cut'},approve_cut={'id','rev','cut','token','watched','review'},export={'id'},reveal={'id','token'},hide={'id'},settings={'writer','local_model','narrator'},writers=set(),check=set(),numbers={'row'},import_numbers={'text','seven'},drop_numbers={'title'})
+VOICE={k for k in FIELDS if k.startswith('voice_')}
 def dispatch(b):
     if not isinstance(b,dict):raise Bad('That request was not understood.')
     if 'by' not in b:return perform(b)
@@ -66,8 +73,14 @@ def perform(b):
     if rest&OLD:raise Retired('That is not part of this studio. It animates only with its own engine, and only you approve. Nothing was started.')
     if not isinstance(op,str) or op not in FIELDS or not rest<=FIELDS[op]:raise Bad('That request is not supported.')
     if op=='create':
-        i=P.create(b.get('topic'),b.get('story'),b.get('choices'),b.get('format','9:16'));P.office.add(i,'concept');return dict(id=i)
+        i=P.create(b.get('topic'),b.get('story'),b.get('choices'),b.get('format','9:16'),b.get('history'),None,b.get('say'),b.get('from'))
+        if b.get('say') is not None:P.office.add(i,'takes',todo=studio.plan(store.load(i)))
+        else:P.office.add(i,'concept')
+        return dict(id=i)
     if op=='settings':return dict(settings=brain.configure(**{k:b[k] for k in rest}))
+    if op=='preview_voice':return voice.preview(b.get('name'),b.get('text'),b.get('say'),b.get('stamp') or google.MODEL)
+    if op=='voices_check':google.access();return dict(studio=voice.status())
+    if op=='director_check':return dict(director=sonnet.access())
     if op=='writers':return brain.status()
     if op=='check':return dict(skill=skill.report())
     if op=='numbers':
@@ -92,20 +105,36 @@ def perform(b):
         if j.get('status') not in('blocked','interrupted','cancelled'):raise Bad('Nothing is waiting to resume.')
         P.office.add(pid,j['kind'],**dict(j.get('args') or {},force=b.get('force') is True));return view(store.load(pid))
     if op=='audition':
-        P.need_free(p);here=voice.available();names=[n for n in b.get('names') or [] if isinstance(n,str) and n in here][:6];who=b.get('who')
+        P.need_free(p);here=voice.available();names=b.get('names');who=b.get('who')
+        if not isinstance(names,list) or len(names)>6 or any(not isinstance(n,str) or n not in here for n in names):raise Bad('Choose up to six installed voices. No other voice will be substituted.')
         if not p.get('board') or who not in [l['who'] for l in bd.lines(p['board'])] or not names:raise Bad('Choose a speaker of this film and up to six installed voices.')
         P.office.add(pid,'voices',who=who,names=names);return view(store.load(pid))
     if op=='export':P.need_free(p);delivery.approved(p);P.office.add(pid,'deliver');return view(store.load(pid))
-    job=None
+    job=None;args={}
+    if p.get('scratch') and op not in VOICE|{'voice'}:raise Bad('This is a script for Voice Studio, not a film.')
     with store.edit(pid) as p:
         P.need_free(p)
         if b.get('rev')!=p['rev']:raise Stale('This film changed in another window or by the team. The page has been refreshed, please try again.')
-        if op=='concept':P.write_concept(p,b.get('fields') or {})
+        if op=='voice_import':job='import';args=studio.bring(p,b.get('passage'),b.get('line'),b.get('audio'))
+        elif op in VOICE:
+            todo=P.direct_voice(p,op,b)
+            if todo:job='takes';args=dict(todo=todo)
+        elif op=='direct':
+            i,t=b.get('scene'),' '.join(str(b.get('text') or '').split())[:1000]
+            if not p.get('board'):raise Bad('There are no scenes to direct yet.')
+            if not P.concept_ok(p):raise Bad('Approve the concept first.')
+            if i is not None and i not in [s['id'] for s in p['board']['scenes']]:raise Bad('That shot is not in this film.')
+            if i is not None and not t:raise Bad('Say in plain words what should change in this shot.')
+            job='direct';args=dict(scene=i,text=t)
+        elif op=='shot_ok':P.approve_shot(p,b.get('scene'),b.get('on') is True)
+        elif op=='plan_swap':P.swap_plan(p)
+        elif op=='concept':P.write_concept(p,b.get('fields') or {})
         elif op=='redo':P.another(p,b.get('topic'),b.get('story'),b.get('choices'));job='concept'
         elif op=='approve':P.approve_concept(p,b.get('key'));job='film'
         elif op=='scenes':
             if not p.get('board'):raise Bad('There are no scenes yet.')
             P.edit_board(p,b.get('board') or {})
+        elif op=='voice' and p.get('scratch'):studio.cast(p,b.get('who'),b.get('voice'))
         elif op=='voice':P.edit_voice(p,b.get('who'),b.get('voice'))
         elif op=='note':
             if not p.get('board'):raise Bad('There are no scenes to revise yet.')
@@ -121,7 +150,7 @@ def perform(b):
             job='film'
         elif op=='restore':P.restore(p,b.get('cut'))
         elif op=='approve_cut':P.approve_cut(p,b.get('cut'),b.get('token'),b.get('watched'),b.get('review'));job='deliver'
-    if job:P.office.add(pid,job)
+    if job:P.office.add(pid,job,**args)
     return view(store.load(pid))
 class Stale(Bad):pass
 class Retired(Bad):pass
@@ -155,10 +184,12 @@ class Handler(BaseHTTPRequestHandler):
             u=urlparse(self.path);n=self.headers.get('Content-Length') or '0';n=self.unread=int(n) if re.fullmatch(r'\d{1,15}',n) else 0
             if not self.valid():return self.reply(dict(error='Refused.'),403)
             if u.path!='/api' or self.headers.get_content_type()!='application/json':return self.reply(dict(error='Refused.'),403)
-            if not 0<n<=400_000:return self.reply(dict(error='That request is too large.'),413)
+            big=self.headers.get('X-Import')=='1'   # one request is larger: a sound file of the owner
+            if not 0<n<=(28_000_000 if big else 400_000):return self.reply(dict(error='That request is too large.'),413)
             x=self.rfile.read(n);self.unread=0
             try:b=json.loads(x)
             except ValueError:raise Bad('That request was not understood.')
+            if n>400_000 and not (isinstance(b,dict) and b.get('op')=='voice_import'):return self.reply(dict(error='That request is too large.'),413)
             self.reply(dispatch(b))
         except Stale as e:self.reply(dict(error=str(e),stale=True),409)
         except Retired as e:self.reply(dict(error=str(e),retired=True),410)
@@ -182,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(same=True)) if since==str(q['updated']) else self.reply(view(q))
             m=re.fullmatch('/media/([0-9a-f]{16})/(.+)',p)
             if m and ALLOW.fullmatch(m[2]) and '..' not in m[2]:return self.file(store.folder(m[1])/m[2],m[2].startswith(('thumbs/','takes/')))
+            m=re.fullmatch('/media/voices/([0-9a-f]{24}\\.wav)',p)
+            if m:return self.file(DATA/'voices'/m[1],True)
             m=re.fullmatch(r'/engine/((?:assets/)?[A-Za-z0-9._-]+)?',p)
             if m:return self.file(ENGINE/'dist'/(m[1] or 'index.html'))
             if p=='/':return self.file(WEB/'index.html')

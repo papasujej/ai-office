@@ -40,7 +40,7 @@ def soundman():
     raise Blocked('The sound part of the studio is missing.',f'Put sounds.py at {SOUND}, then press Retry.')
 def mix(p,ctx,tl,sc,out):
     """Speech, effects and music in one file. Returns the loudness and the credits that the recordings ask for."""
-    lines=[dict(path=str(ctx.folder/'takes'/(r['key']+'.wav')),start=round(s['start']+r['start'],4)) for s in tl['shots'] for r in s['rows']]
+    lines=[dict(path=str(ctx.folder/'takes'/(r['key']+'.wav')),start=round(s['start']+r['start'],4),soft='take' in r,**({'speaker':True} if r.get('speaker') else {})) for s in tl['shots'] for r in s['rows']]
     r=soundman().mix(sc,lines,out,mood=tl['mood'],seed=p['id'],gain=tl['effects']);r.pop('log',None);return r
 def frames(f,times,out,width=300,label=True):
     """Contact sheet cut from the encoded file itself, for the reviewer and the timeline."""

@@ -13,7 +13,7 @@ def verify(p,cut):
     return d
 def wrote(p):
     """Who came up with the story, in one honest sentence."""
-    w=p.get('writer') or {};m=w.get('model');s={'builtin':'the built-in story library of this studio, without an AI model','local':f'an AI model running on {host.HERE}'+(f' ({m})' if m else ''),'you':'the person who made this film'}[w.get('by') or 'you']
+    w=p.get('writer') or {};m=w.get('model');s={'builtin':'the built-in story library of this studio, without an AI model','claude':'Claude, an AI model, through the login of the person who made this film','local':f'an AI model running on {host.HERE}'+(f' ({m})' if m else ''),'you':'the person who made this film','supplied':'the person who made this film, with scenes planned by Claude, an AI model'}[w.get('by') or 'you']
     return f'- Story and scenes: written by {s}'+(', then changed by hand' if w.get('edited') or p.get('revisions') else '')+'.'
 WORDS=dict(test='approved as a test, not by the owner,',delegate='approved by the Executive Producer under the owner\'s written delegation for this series, not watched by the owner,',owner='approved by the owner')
 def signed(p):return 'test' if p.get('test') else p['approval']['final'].get('by') or 'owner'
@@ -21,13 +21,17 @@ def approval(p,cut):
     a=p['approval']['final'];return f'- Cut {cut["n"]}, {WORDS[signed(p)]} on {datetime.datetime.fromtimestamp(a["at"]):%d %B %Y at %H:%M}.'
 def credits(p,cut):
     from . import voice
-    v=p.get('voices') or {};c=p['concept'];L=[f'# {p["title"]}','','## How it was made','',wrote(p),f'- Animation: original scenes and characters drawn by code with the {skill.ENGINE_NAME} (Three.js, MIT licence). No stock footage and no generated images.','- Voices: '+', '.join(f'{k} spoken by the synthetic voice “{voice.label(x)}”' for k,x in v.items())+f'. Made on {host.HERE} with '+' and '.join(sorted({voice.engine_of(x["name"])["credit"] for x in v.values()}))+'.','- Sound: mixed here from the recordings credited below, with effects and music that were made by code.']
+    v=p.get('voices') or {};c=p['concept'];L=[f'# {p["title"]}','','## How it was made','',wrote(p),f'- Animation: original scenes and characters drawn by code with the {skill.ENGINE_NAME} (Three.js, MIT licence). No stock footage and no generated images.','- Voices: '+', '.join(f'{k} spoken by the synthetic voice “{voice.label(x)}”' for k,x in v.items())+'. Source of the recordings: '+' and '.join(cut.get('voice_credits') or voice.credits(p,store.folder(p['id'])))+'.','- Sound: mixed here from the recordings credited below, with effects and music that were made by code.']
+    if any(s.get('directed') for s in p['board']['scenes']) and (p.get('plan') or {}).get('name'):L.insert(4,f'- Direction: camera, acting and pauses planned by {p["plan"]["name"]}, an AI model.')
     if cut.get('stand_ins'):L.append(f'- Sounds made by code, without a recording: {", ".join(cut["stand_ins"])}.')
     if cut.get('credits'):L+=['','## Sound credits',*(f'- {x}' for x in cut['credits'])]
     L+=['','## Facts','']
-    L+=[f'- {x["claim"]} **{x["verdict"]}**. {x.get("note","")}' for x in c.get('claims') or []] or ['Original fiction. No factual claims.']
+    L+=[f'- {x["claim"]} **{x["verdict"]}**. {x.get("note","")}'+(' Sources: '+', '.join(x['sources']) if x.get('sources') else '') for x in c.get('claims') or []] or ['Original fiction. No factual claims.']
     f=cut['facts']['captioned'];L+=['','## Technical',f'- {f["seconds"]:.1f} s, {f["width"]} × {f["height"]}, {f["fps"]:.0f} fps, H.264 with AAC stereo, {cut["loudness"]["lufs"]:.1f} LUFS.',f'- Engine rules: {skill.version()}',f'- Engine build: {cut["engine"]}',approval(p,cut)];return '\n'.join(L)+'\n'
 def posting(p):
+    if p['concept'].get('reel'):
+        from . import reels
+        return reels.posting(p)
     c=p['concept'];return f'TITLE\n{c["title"]}\n\nDESCRIPTION\n{c["description"]}\n\nHASHTAGS\n{" ".join(c["hashtags"])}\n\nCOVER TEXT\n{c["cover_text"]}\n\nPost it yourself. This studio never publishes.\n'
 def approved(p):
     a=(p.get('approval') or {}).get('final')

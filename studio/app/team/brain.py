@@ -1,14 +1,15 @@
-"""Who writes. The built-in library by default. A model of the owner's own Ollama only if it is installed already and chosen in Settings. Nothing here can reach another computer."""
+"""Who writes. The story generator (history.py) with the owner's own Claude login where that part is installed, the built-in library, or a model of the owner's own Ollama if it is installed already and chosen in Settings."""
 from .core import *
 from . import board as bd,local_ai,voice
 AGENT='Story Producer'
-DEFAULT=dict(writer='builtin',local_model='',narrator='');LIMIT=900   # seconds for one answer
-def valid(k,v):return k=='writer' and v in('builtin','local') or k=='local_model' and isinstance(v,str) and len(v)<=120 or k=='narrator' and v in voice.narrators()
+CLAUDE=(ROOT/'team/claude.py').exists()   # without that one file, as in the copy for other people, there is no generator and nothing here can reach another computer
+DEFAULT=dict(writer='claude' if CLAUDE else 'builtin',local_model='',narrator='');LIMIT=900   # seconds for one answer
+def valid(k,v):return k=='writer' and v in('builtin','local',*(['claude'] if CLAUDE else [])) or k=='local_model' and isinstance(v,str) and len(v)<=120 or k=='narrator' and v in voice.narrators()
 def settings():
     f=DATA/'settings.json';d={}
     if f.exists():
         with contextlib.suppress(ValueError):d=read(f)
-    return {**DEFAULT,'narrator':voice.usual(),**{k:v for k,v in (d if isinstance(d,dict) else {}).items() if k in DEFAULT and valid(k,v)}}
+    return {**DEFAULT,'narrator':voice.usual(),**{k:v for k,v in (d if isinstance(d,dict) else {}).items() if k in DEFAULT and (valid(k,v) or k=='narrator' and voice.retired(v))}}   # a retired narrator stays named, so that the owner recasts it
 def configure(**kw):
     s=settings()
     for k,v in kw.items():
@@ -20,7 +21,10 @@ def configure(**kw):
 def status(s=None):
     """What can write now. Ollama is only asked when it was chosen, or when Settings asks what is there."""
     s=s or settings();rows=local_ai.installed();m=local_ai.pick(rows or [],s['local_model'])
-    return dict(writer=s['writer'],local=dict(ready=bool(m),model=m or '',models=[r['name'] for r in rows or []],why='Ollama is not running or not installed.' if rows is None else 'Ready.' if m else 'Ollama runs, but it has no model of a suitable size.'))
+    return dict(writer=s['writer'],**(dict(claude=_claude()) if CLAUDE else {}),local=dict(ready=bool(m),model=m or '',models=[r['name'] for r in rows or []],why='Ollama is not running or not installed.' if rows is None else 'Ready.' if m else 'Ollama runs, but it has no model of a suitable size.'))
+def _claude():
+    from . import claude
+    return claude.status(True)
 S_=dict(type='string')
 def E(x):return dict(type='string',enum=list(x))
 def L(x,lo,hi):return dict(type='array',items=x,minItems=lo,maxItems=hi)

@@ -46,6 +46,9 @@ def place(x,s,things,v):
     q=s['stage'].get(x) or things.get(x)
     if not q or not isinstance(q.get('at'),str) or q['at']==x:return None
     p=place(q['at'],s,things,v);o=q.get('off') or [0,0,0];return p and [p[0]+o[0],p[1]+o[1]+(.6 if x in s['stage'] else 0),p[2]+o[2]]
+def spoken(t):
+    """The words of a speaker without the marks around them. A quotation inside the words stays whole."""
+    n=len(re.findall('["“”]',t));return t if n%2==0 and not(n==2 and t[0] in '"“' and t[-1] in '"”') else t.strip('"“”')
 def rename(c,old,new):
     """Give one name another name everywhere in a line, also inside “name.R”."""
     n=lambda x:new+x[len(old):] if isinstance(x,str) and (x==old or x.startswith(old+'.')) else x
@@ -77,7 +80,8 @@ def convert(f,v):
                     if q.get('pose') in v['faces'] and q['pose'] not in v['acts']:q['face']=q.pop('pose')
                     stage[who]={k:x for k,x in q.items() if x is not None}
                 s=dict(id=f's{len(scenes)+1:02d}',beat=b['beat'],set=c['set'],light=c['light'],stage=stage,props=[],lines=[],fx=[]);scenes.append(s);placed={};first=True
-                if c.get('crowd'):s['crowd']=dict(c['crowd'])
+                for k in('crowd','look','state'):
+                    if c.get(k):s[k]=copy.deepcopy(c[k])
             place_=v['sets'].get(c['set'],{});marks=list(place_.get('marks',{}))
             for q in c['props']:   # a thing with the name of a mark or of a part of the set gets its own name, and everything in this line that means the thing follows
                 old=q['id']
@@ -105,11 +109,11 @@ def convert(f,v):
                 if x.get('off'):
                     spot=place(x.get('at'),s,placed,v)
                     if spot:x['at']=[round(a+b,3) for a,b in zip(spot,x.pop('off'))]
-            n+=1;s['lines'].append(dict(id=f'l{n:02d}',who=c.get('speaker') or bd.NARRATOR,text=c['words'].strip('"“”') if c.get('speaker') else c['words'],mood=c['mood'],acts=[dict(a) for a in c['acts']],props=new,camera=[dict(k) for k in c['camera']],burst=[dict(x) for x in c['burst']],fx=list(c.get('fx') or []),sound=c.get('sound') or ''));first=False
+            n+=1;s['lines'].append(dict(id=f'l{n:02d}',who=c.get('speaker') or bd.NARRATOR,text=spoken(c['words']) if c.get('speaker') else c['words'],mood=c['mood'],**({'pause':c['pause']} if c.get('pause') else {}),acts=[dict(a) for a in c['acts']],props=new,camera=[dict(k) for k in c['camera']],burst=[dict(x) for x in c['burst']],fx=list(c.get('fx') or []),sound=c.get('sound') or ''));first=False
     for i,s in enumerate(scenes[1:],1):   # flowing changes instead of hard cuts, the same every time
         same=s['set']==scenes[i-1]['set'];s['in']=dict(kind=(['whip','push'] if same else ['dissolve','whip','wipe'])[i%(2 if same else 3)])
-    if scenes:scenes[-1]['ending']='iris'
-    return dict(cast=[dict(id=i,**{k:c.get(k) for k in('name','role','outfit')}) for i,c in f['cast'].items()],scenes=scenes,captions=True,mood='playful',cover=dict(scene=scenes[0]['id']) if scenes else {})
+    if scenes:scenes[-1]['ending']=f.get('ending') or 'iris'
+    return dict(cast=[dict(id=i,**{k:c.get(k) for k in('name','role','outfit')},**({'of':c['of']} if c.get('of') else {})) for i,c in f['cast'].items()],scenes=scenes,captions=True,mood=f.get('mood') or 'playful',cover=dict(scene=scenes[0]['id']) if scenes else {})
 def problems(f,v=None):return bd.check(convert(copy.deepcopy(f),v or bd.vocabulary()),v)[1]
 def shelf():
     """Every story, and what the engine still lacks for it."""
@@ -137,10 +141,20 @@ def cover_words(title):
 def concept(f,pick,note='',**more):
     o=f['titles'][pick];tags=['#shorts','#cartoon','#animation','#comedy','#storytime']
     return dict(story=f['id'],choices={k:(x[0] if isinstance(x,(list,tuple)) else x) for k,x in f['chosen'].items()},options=[dict(title=t['title'],hook=t['hook']) for t in f['titles']],pick=pick,recommended=dict(f['recommended']),title=o['title'],hook=o['hook'],cover_text=cover_words(o['title']),description=f['premise']+' An original animated story.',hashtags=tags,premise=f['premise'],payoff=(f.get('planted') or {}).get('pays_off',''),cast=[dict(id=i,name=c['name'],role=c['role']) for i,c in f['cast'].items()],beats=[dict(beat=b['beat'].replace('_',' '),text=' '.join(c['words'] for c in b['clauses'])) for b in f['beats']],claims=[dict(claim=x['line'],verdict=x.get('verdict') or 'not checked',note=x.get('note','')) for x in f.get('facts') or []],note=note,**more)
-def inputs(p):return [{k:p['brief'].get(k) for k in('topic','story','choices','writer','model','skip')}]
+def inputs(p):b=p['brief'];return [{**{k:b.get(k) for k in('topic','story','choices','writer','model','skip')},**{k:b[k] for k in('heart','history','reel') if b.get(k)}}]   # “heart” is only in films of the former generator
 def run(p,ctx):
-    """Find a finished story for the topic, or have the local model write one if the owner chose that."""
-    b=p['brief'];ctx.note('Looking for a story',.2,True)
+    """Find a finished story for the topic, or have one written if the owner chose that."""
+    b=p['brief']
+    if b.get('reel'):
+        from . import reels
+        c=reels.concept(b['reel']);return dict(concept=c,writer=dict(by='supplied',model=''),title=c['title']),'Your script is ready to read.'
+    if b.get('writer')=='claude':
+        from . import brain
+        if not brain.CLAUDE:raise Blocked('This copy has no story generator.','Choose a story from the library.')
+        if not b.get('history'):raise Blocked('This draft was made for the former story generator, which is gone.','Start a new story on the first page.')
+        from . import history
+        c=history.write(p,ctx);return dict(concept=c,writer=dict(by='claude',model=''),title=c['title']),f'Claude wrote “{c["title"]}”.'
+    ctx.note('Looking for a story',.2,True)
     if b.get('writer')=='local':
         from . import brain
         f,model=brain.write(ctx,b.get('topic') or '',b.get('model') or '');return dict(concept=concept(f,f['recommended']['index'],f'Written by {model} on {host.HERE}.',film=f),writer=dict(by='local',model=model),title=f['titles'][f['recommended']['index']]['title']),f'{model} wrote “{f["titles"][0]["title"]}”.'
@@ -161,10 +175,23 @@ def textwrap_(t):t=' '.join(str(t).split());return t if len(t)<=80 else t[:79]+'
 def lack(r):
     m=r['lacks'];return ' '.join(x for x in('Missing sets: '+', '.join(m['sets'])+'.' if m['sets'] else '','Missing things: '+', '.join(m['props'])+'.' if m['props'] else '',' '.join(m['other'])) if x)
 def board_inputs(p):
-    c=p['concept'];return [{k:c.get(k) for k in('story','choices','hook','film')}]
+    c=p['concept'];return [{**{k:c.get(k) for k in('story','choices','hook','film')},**{k:c[k] for k in('script','board','reel') if c.get(k)}}]
+def _cast_voices(s,narrator):
+    """In a dialogue everybody who speaks has a voice of their own. One that is missing stops the film."""
+    rows=(s or {}).get('voices') or {}
+    if narrator in rows.values():raise Blocked(f'The narrator you chose, {voice.label(dict(name=narrator))}, already speaks for {next(k for k,n in rows.items() if n==narrator).title()} in this story.','Choose another narrator in Settings, then press Retry. Or write another story.')
+    try:return {who:voice.check(dict(name=n)) for who,n in rows.items()}
+    except Bad as e:raise Blocked(str(e),'Put that voice back, then press Retry.')
 def board(p,ctx):
-    c=p['concept'];v=bd.vocabulary();f=copy.deepcopy(c.get('film') or film(c['story'],**c['choices']))
-    if c['hook']!=' '.join(x['words'] for x in f['beats'][0]['clauses']):f=rehook(f,c['hook'])
-    b,bad=bd.check(convert(f,v),v)
+    c=p['concept'];v=bd.vocabulary();s=c.get('script');mine=p.get('voices') or {};reel=c.get('reel');first={**({bd.NARRATOR:voice.check(dict(name=reel['voice']))} if reel else voice.choose()),**{k:x for k,x in mine.items() if k==bd.NARRATOR}};first={**first,**_cast_voices(s,first[bd.NARRATOR]['name'])}   # checked before Claude is asked
+    if reel:from . import reels
+    done=reels.supplied(c) if reel else None
+    if done:f=done
+    elif s:
+        from . import shots
+        f=shots.scenes(c,ctx)
+    else:f=copy.deepcopy(c.get('film') or film(c['story'],**c['choices']))
+    if not s and c['hook']!=' '.join(x['words'] for x in f['beats'][0]['clauses']):f=rehook(f,c['hook'])
+    b,bad=bd.check(f if done else convert(f,v),v)
     if bad:raise Blocked('This story cannot be animated yet. '+' '.join(bad[:4]),'Choose another story, or wait until the engine has these parts.')
-    return dict(board=b,voices=p.get('voices') or {k:voice.paced(v,sum(len(l['text'].split()) for l in bd.lines(b))) for k,v in voice.choose().items()}),f'{len(b["scenes"])} scenes, {len(bd.lines(b))} lines, {sum(len(l["camera"]) for l in bd.lines(b))} camera pictures.'
+    return dict(board=b,voices={**first,**{k:x for k,x in mine.items() if k==bd.NARRATOR or k in [x['id'] for x in b['cast']]}}),f'{len(b["scenes"])} scenes, {len(bd.lines(b))} lines, {sum(len(l["camera"]) for l in bd.lines(b))} camera pictures.'

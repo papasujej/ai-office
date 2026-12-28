@@ -1,9 +1,9 @@
 """A free model on this computer through Ollama. Only 127.0.0.1 is ever asked, and models that would run in a cloud are left out, so nothing leaves the computer."""
 import http.client,socket,urllib.parse
 from .core import *
-SKIP=re.compile(r'embed|bge-|minilm|rerank|guard|whisper|ocr|moondream|[:-]cloud$',re.I)   # not made for writing, or not on this computer
+SKIP=re.compile(r'qwen|embed|bge-|minilm|rerank|guard|whisper|ocr|moondream|[:-]cloud$',re.I)   # not made for writing, not on this computer, or an engine the owner does not want here
 AWAY=re.compile(r'code|math|medgemma|uncensored',re.I)   # can chat, but only as a last choice
-KNOWN=['gemma','qwen','mistral','ministral','llama','phi']
+KNOWN=['gemma','mistral','ministral','llama','phi']
 SIZES_=(8192,12288,16384,24576,32768,49152)
 REPLY=7000   # tokens kept free for the answer
 _shown={}
@@ -63,7 +63,7 @@ def installed(wait=.4):
     rows=[]
     for m in d.get('models') or []:
         n=str(m.get('name') or m.get('model') or '');fam=str((m.get('details') or {}).get('family') or '')
-        if not n or m.get('remote_host') or m.get('remote_model') or SKIP.search(n) or 'bert' in fam or m.get('capabilities') and 'completion' not in m['capabilities']:continue
+        if not n or m.get('remote_host') or m.get('remote_model') or SKIP.search(n+' '+fam) or 'bert' in fam or m.get('capabilities') and 'completion' not in m['capabilities']:continue
         b=billions(m);rows.append(dict(name=n,b=round(b,1),fits=6.5<=b<=15 and (m.get('size') or 0)<=12e9,at=str(m.get('modified_at') or ''),away=bool(AWAY.search(n)),known=next((i for i,k in enumerate(KNOWN) if k in n.lower()),len(KNOWN))))
     rows.sort(key=lambda r:r['at'],reverse=True);return sorted(rows,key=lambda r:(not r['fits'],r['away'],r['known'],abs(r['b']-10)))
 def pick(rows,want=''):

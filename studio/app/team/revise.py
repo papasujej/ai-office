@@ -5,7 +5,7 @@ from . import board as bd
 AGENT='Review & Revision Director'
 def basis(p):
     """Everything a cut is made from. If this differs from a cut's saved value, that cut is out of date."""
-    return keyof([p['board'],p.get('voices'),p['brief']['format'],p['concept']['cover_text']])
+    return keyof([p['board'],p.get('voices'),p['brief']['format'],p['concept']['cover_text'],*([scene.chosen(p)] if scene.chosen(p) else [])])
 def nice(x):return 'a spot on the set' if isinstance(x,(list,tuple)) else str(x).replace('_',' ')
 def names(x):return ' and '.join(nice(y) for y in x)
 def act(a):return f'{nice(a["who"])} {nice(a["do"])}'+''.join(f' {k} {nice(a[k])}' for k in('to','near','item','face') if a.get(k))+(f' on “{a["on_word"]}”' if a.get('on_word') else '')
@@ -63,7 +63,7 @@ def numbers(t,n):
     bad=[x for x in out if not 1<=x<=n]
     if bad:raise Bad(f'There is no scene {bad[0]}. This film has {n}.')
     return list(dict.fromkeys(out))
-def part(text,b,v,V):
+def part(text,b,v,V,directed=()):
     """One wish. Returns what was done, or None if it is not understood."""
     t=text.lower().replace('’',"'");S=b['scenes'];n=len(S)
     q=re.search(r'(?:change|replace)\s*[“"](.+?)[”"]\s*(?:to|with|into)\s*[“"](.+?)[”"]',text,re.I)
@@ -86,10 +86,11 @@ def part(text,b,v,V):
         s,to=S[a-1],S[z-1];S.remove(s);S.insert(S.index(to)+(m[2]=='after'),s);S[0].pop('in',None);return f'Scene {a} moves {m[2]} scene {z}.'
     m=re.search(r'\b(slower|faster)\b',t)
     if m and re.search(r'voice|narrator|speak|talk|read',t):
+        if any(l['id'] in directed for l in bd.lines(b)):raise Bad('This film uses chosen takes. Change the reading in Voice Studio or choose the ordinary reading before changing speed.')
         k=.93 if m[1]=='slower' else 1.07
         for x in v.values():x['speed']=round(min(1.35,max(.7,x['speed']*k)),2)
         return f'Every line is spoken {m[1]}.'
-    m=re.search(r'\b(playful|tender|curious|tense|grand) music|music (?:more )?(playful|tender|curious|tense|grand)\b',t)
+    m=re.search(r'\b(playful|tender|gentle|curious|tense|grand) music|music (?:more )?(playful|tender|gentle|curious|tense|grand)\b',t)
     if m:b['mood']=m[1] or m[2];return f'The music becomes {b["mood"]}.'
     if re.search(r'\bcaptions?\b',t) and re.search(r'\b(?:off|on|no|without|with)\b',t):b['captions']=not re.search(r'\b(?:off|no|without)\b',t);return 'Captions '+('on.' if b['captions'] else 'off.')
     if not who:return None
@@ -119,6 +120,7 @@ def part(text,b,v,V):
         done.append(f'the light becomes {m[1]}')
     for mood,words in MOODS.items():
         if mood in V['moods'] and re.search(rf'\b(?:{words})\b',t):
+            if any(l['id'] in directed for s in pick for l in s['lines']):raise Bad('This scene uses a chosen take. Change its feeling in Voice Studio and choose a new take.')
             for s in pick:
                 for l in s['lines']:l['mood']=mood
             done.append(f'it is read {mood}');break
@@ -128,8 +130,9 @@ def propose(p,text):
     text=' '.join(str(text or '').split())
     if not 3<=len(text)<=600:raise Bad('Write your note in 3 to 600 characters.')
     b,v=copy.deepcopy(p['board']),copy.deepcopy(p['voices']);V=bd.vocabulary();done=[];lost=[]
+    directed={l['id'] for l in bd.lines(p['board']) if scene.reading(p,l)}
     for x in [x.strip(' .;') for x in re.split(r'[;\n]|(?<=[a-z0-9”"])\.\s+(?![”"])',text) if x.strip(' .;')]:
-        r=part(x,b,v,V);(done if r else lost).append(r or x)
+        r=part(x,b,v,V,directed);(done if r else lost).append(r or x)
     if not done:raise Bad('I do not understand that note, so nothing was changed. '+HELP)
     clean,bad=bd.check(b,V)
     if bad:raise Bad('That change does not work. '+' '.join(bad[:3]))

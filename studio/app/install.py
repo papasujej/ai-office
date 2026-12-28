@@ -1,17 +1,16 @@
 """Sets up AI Office inside this folder on Windows and on the Mac. Safe to run again: finished steps are skipped.
 The double-click files start it with Python 3.12. Standard library only, because it runs before anything is installed."""
-import argparse,hashlib,json,os,platform,re,shutil,subprocess,sys,tempfile
+import argparse,getpass,hashlib,json,os,platform,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 REPO=ROOT.parent
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 import launch
 from team import host
-VENV,READER,ENGINE,MODELS,CACHE=ROOT/'.venv',ROOT/'.venv-narrator',REPO/'engine',ROOT/'models',ROOT/'.setup-cache'
+VENV,ENGINE,MODELS,CACHE=ROOT/'.venv',REPO/'engine',ROOT/'models',ROOT/'.setup-cache'   # the engine lies beside the app
 SHORT='C:\\AI Office'
 # Free space the parts need while they are being installed, in bytes. Measured on a Mac and rounded up.
-SMALL=ROOT/'.small-voices'   # its presence means: no natural storytellers on this Mac, offer the smaller voices
-PARTS,NODE,READER_PARTS,SPARE=1_000_000_000,150_000_000,1_300_000_000,1_000_000_000
+PARTS,NODE,SPARE=1_000_000_000,150_000_000,1_000_000_000
 PROGRAMS=dict(   # name, winget id, page to get it by hand, Homebrew name
  node=('Node.js','OpenJS.NodeJS.LTS','https://nodejs.org','node'),
  ffmpeg=('FFmpeg','Gyan.FFmpeg.Essentials','https://ffmpeg.org/download.html','ffmpeg'),
@@ -63,7 +62,7 @@ def folder():
         if any(inside(p,os.environ.get(n)) for n in('OneDrive','OneDriveConsumer','OneDriveCommercial')):raise Stop(f'This folder is inside OneDrive, which would upload several gigabytes and lock files while a film is made:\n  {p}{move}\nThe Desktop and Documents folders are often part of OneDrive too.')
         if any(inside(p,os.environ.get(n)) for n in('ProgramFiles','ProgramFiles(x86)','SystemRoot')):raise Stop(f'Windows protects this folder, so films could not be saved in it:\n  {p}{move}')
         if len(p)>80 and not long_paths():raise Stop(f'The path to this folder is too long for Windows ({len(p)} characters, 80 at most):\n  {p}{move}')
-        if not p.isascii():say(f'Note: the path to this folder has letters outside the English alphabet:\n  {p}\nThe voices may not work from here. If the check at the end fails, move the folder to {SHORT}.\n')
+        if not p.isascii():say(f'Note: the path to this folder has letters outside the English alphabet:\n  {p}\nSome parts may not work from here. If the check at the end fails, move the folder to {SHORT}.\n')
     try:
         with tempfile.TemporaryFile(dir=ROOT):pass
     except OSError:raise Stop(f'This folder cannot be changed:\n  {p}'+(move if host.WIN else '\nMove the whole AI Office folder to your home folder, then run this again.'))
@@ -77,7 +76,7 @@ def node_ok(text):
     """The engine builder needs Node.js 20.19 or newer, or 22.12 or newer. Not 21."""
     m=re.match(r'v(\d+)\.(\d+)',text.strip());v=(int(m[1]),int(m[2])) if m else (0,0);return v>=(22,12) or (20,19)<=v<(21,0)
 def runtime_ok():
-    """The voice engine for Windows needs Microsoft's C++ runtime. Many PCs have it from another program, some have an old one."""
+    """The word timing needs Microsoft's C++ runtime on Windows. Many PCs have it from another program, some have an old one."""
     if not Path(os.environ.get('SystemRoot') or 'C:\\Windows','System32','msvcp140.dll').exists():return False
     for k in('SOFTWARE\\Microsoft','SOFTWARE\\WOW6432Node\\Microsoft'):
         m=re.match(r'v?14\.(\d+)',host.registry('HKEY_LOCAL_MACHINE',k+r'\VisualStudio\14.0\VC\Runtimes\X64','Version'))
@@ -92,7 +91,7 @@ def missing():
     if not f or not host.tool('ffprobe'):out.append(('ffmpeg','not found',False))
     elif 'libx264' not in answer([f,'-hide_banner','-encoders']):out.append(('ffmpeg','the one on this computer does not start or cannot make H.264 video',True))
     if not host.chrome().is_file():out.append(('chrome','not found. It draws the frames',False))
-    if host.WIN and not runtime_ok():out.append(('runtime','missing or too old. The voices need it',False))
+    if host.WIN and not runtime_ok():out.append(('runtime','missing or too old. The word timing needs it',False))
     return out
 def hint(todo):
     """Winget cannot replace a program that somebody installed in another way."""
@@ -107,7 +106,12 @@ def programs(auto,agreed):
         rows=[('install',[PROGRAMS[k][3] for k,_,old in todo if not old and PROGRAMS[k][3]]),('upgrade',[PROGRAMS[k][3] for k,_,old in todo if old])];lines=[f'  brew {verb} '+' '.join(names) for verb,names in rows if names];text=''
         if lines:text=('' if host.tool('brew') else 'Install Homebrew from https://brew.sh first.\n')+'Install or update them with this command in Terminal, then run this again:\n\n'+'\n'.join(lines)
         if any(k=='chrome' for k,*_ in todo):text+=('\n\n' if text else '')+'Install Google Chrome in Applications (https://www.google.com/chrome), then run this again. It draws the frames.'
-        raise Stop(text)
+        brew=[[host.tool('brew'),verb,*names] for verb,names in rows if names] if host.tool('brew') else []
+        if not brew or auto or not ask('Install them now with Homebrew?'):raise Stop(text)
+        for x in brew:run(x)
+        left=missing()
+        if left:raise Stop('Still not ready: '+', '.join(f'{PROGRAMS[k][0]} ({why})' for k,why,_ in left)+'.'+('\nInstall Google Chrome in Applications: https://www.google.com/chrome' if any(k=='chrome' for k,*_ in left) else '')+'\nThen run this again.')
+        return say()
     get=lambda k:['install','--id',PROGRAMS[k][1],'--exact','--source','winget'];byhand=lambda rows:'\n'.join(f'  {PROGRAMS[k][0]}: {PROGRAMS[k][2]}' for k,*_ in rows)
     winget=host.tool('winget') or os.path.join(os.environ.get('LOCALAPPDATA') or '','Microsoft','WindowsApps','winget.exe')
     if not answer([winget,'--version']):raise Stop(f'winget, the installer tool of Windows, was not found. Open the Microsoft Store, search for "App Installer", install or update it, then run this again.\n\nOr install the programs yourself:\n{byhand(todo)}')
@@ -170,28 +174,16 @@ def engine():
     if engine_parts() and built():return
     if run([*npm(node),'ci','--ignore-scripts','--no-audit','--no-fund','--loglevel=error'],ENGINE):raise Stop('The parts of the animation engine could not be installed. The lines above say why. Check your connection and run this again.')
     if not built():raise Stop('The animation engine could not be built. The lines above say why. Delete the folder studio/engine/node_modules and run this again.')
-def memory():
-    try:return int(answer(['/usr/sbin/sysctl','-n','hw.memsize']))
-    except ValueError:return 0
-def narrators(auto,wanted):
-    done=host.venv_python(READER).exists() and (MODELS/'voxcpm2/model.safetensors').exists()
-    if not done and not wanted:
-        small=' This Mac has less memory, so they may be very slow or fail.' if 0<memory()<16*2**30 else ''
-        if auto or not ask(f'  They sound much more natural but need about 4.5 GB of disk space and 16 GB of memory.{small} Add them?'):SMALL.touch();return say('  Skipped. The smaller voices tell the stories. For the others, run this again later.')
-    room(left_of('models-narrator.txt')+(0 if done else READER_PARTS),'the narrators');venv(READER,'requirements-narrator.txt','The narrator parts');fetch('models-narrator.txt');SMALL.unlink(missing_ok=True)
 def self_check():
-    """Runs with the installed Python: speak one word, load the word timing and list what the studio itself still misses."""
+    """Runs with the installed Python: load the word timing and list what the studio itself still misses."""
     try:
         import audio
-        v=audio.Voice();heard=len(v.say('Ready.',v.voices()[0],1))
-    except Exception as e:say(f'  The voices do not work: {type(e).__name__}: {e}');return 1
-    if heard<2000:say('  The voices made no sound.');return 1
-    try:audio.Ears()
+        audio.Ears()
     except Exception as e:say(f'  The word timing does not work: {type(e).__name__}: {e}');return 1
     from team import skill
     bad=[r for r in skill.report()['items'] if not r['ok'] and r.get('level')=='need']
     for r in bad:say(f'  {r["name"]}: {r["fix"]}')
-    if not bad:say('  Voices, word timing and animation parts are in place.')
+    if not bad:say('  Word timing and animation parts are in place.')
     return 1 if bad else 0
 def close_studio(auto):
     """Windows cannot replace parts that are in use."""
@@ -201,24 +193,42 @@ def close_studio(auto):
     if not launch.stop():raise Stop('AI Office could not be closed. Restart the PC and run this again.')
 def setup(a):
     computer();folder();programs(a.yes,a.tools_agreed);close_studio(a.yes);launch.STAMP.unlink(missing_ok=True)
-    room(left_of('models.txt')+(0 if host.venv_python(VENV).exists() else PARTS)+(0 if engine_parts() else NODE));n=5 if host.MAC else 4
+    room(left_of('models.txt')+(0 if host.venv_python(VENV).exists() else PARTS)+(0 if engine_parts() else NODE));n=4
     say(f'1 of {n}  Python parts (a few quiet minutes the first time)');venv(VENV,'requirements.txt','The Python parts')
     say(f'2 of {n}  Animation engine');engine()
-    say(f'3 of {n}  Voices and word timing (about 500 MB)');fetch('models.txt')
-    if host.MAC:say(f'4 of {n}  Human-sounding narrators');narrators(a.yes,a.narrators)
-    elif a.narrators:say('  The human-sounding narrators run only on Macs with Apple silicon. Skipped.')
+    say(f'3 of {n}  Word timing (about 150 MB)');fetch('models.txt')
     say(f'{n} of {n}  Checking that it works')
     if run([host.venv_python(VENV),'-B',ROOT/'install.py','--self-check']):raise Stop('Everything was installed, but the check above failed.'+(f' If this folder is not in a short place such as {SHORT}, move it there.' if host.WIN else '')+' Run this again. If it fails again, report the lines above.')
     launch.STAMP.write_text(launch.stamp(),encoding='utf-8');shutil.rmtree(CACHE,ignore_errors=True);(ROOT/'data').mkdir(exist_ok=True)
+    from team import cloud
+    if not a.yes and not cloud.key('google',True):
+        say('\nOne thing is left: the voices.')
+        try:key()
+        except Stop as e:say(f'{e}\nYou can do this later. Double-click "{host.KEYFILE}".')
     say(f'\nAI Office is ready. Double-click "{host.OPEN}" to start.')
+def key():
+    """Save this person's own key. It is typed hidden and goes straight to the Credential Manager or the Keychain. A Google key gives the voices. An Anthropic key, which costs money, is optional and lets Claude direct."""
+    from team import cloud,google
+    from team.core import Blocked
+    say(f'AI Office speaks with Google voices, and for that it needs your own Google key. It is free.\n\n  1. Open {cloud.SERVICES["google"]["where"]} and sign in with a Google account.\n  2. Choose "Create API key" and copy the key.\n  3. Paste it here and press Enter. Nothing appears while you paste.'+(' If Ctrl+V does not work, click the right mouse button.' if host.WIN else '')+'\n\nThe key is like a password, so never share it or show it in a video. To skip this step, only press Enter.\n')
+    try:v=getpass.getpass('Key: ').strip()
+    except EOFError:v=''
+    if not v:raise Stop('No key was saved. Until there is one, AI Office opens but cannot record new voices.')
+    s='anthropic' if v.startswith('sk-ant-') else 'google'
+    try:cloud.save(s,v)
+    except (OSError,ValueError,subprocess.SubprocessError) as e:raise Stop(f'No key was saved. {e}')
+    say('Saved. Checking it with one free request.')
+    try:google.access() if s=='google' else cloud.call(s,'/v1/models?limit=1',timeout=30)
+    except Blocked as e:raise Stop(f'The key is saved, but the check failed. {e} {e.fix}')
+    say('The key works.\nTo remove it later: '+('Credential Manager, Windows Credentials' if host.WIN else 'the Keychain Access app')+f', entry "{cloud.SERVICES[s]["item"]}".')
 def main():
     host.utf8();p=argparse.ArgumentParser(description='Sets up AI Office inside this folder.')
-    p.add_argument('--yes',action='store_true',help='ask nothing, for automatic tests. Never installs programs or narrators by itself')
-    p.add_argument('--narrators',action='store_true',help='add the human-sounding narrators (Mac only, 4.5 GB)')
+    p.add_argument('--yes',action='store_true',help='ask nothing, for automatic tests. Never installs programs by itself')
+    p.add_argument('--key',action='store_true',help='save your own Google key for the voices')
     p.add_argument('--tools-agreed',action='store_true',help=argparse.SUPPRESS);p.add_argument('--self-check',action='store_true',help=argparse.SUPPRESS);a=p.parse_args()
     try:
         if a.self_check:return self_check()
-        setup(a);return 0
+        key() if a.key else setup(a);return 0
     except Stop as e:say(f'\n{e}');return 1
-    except KeyboardInterrupt:say('\nStopped. Run this again at any time. It continues where it left off.');return 1
+    except KeyboardInterrupt:say('\nStopped.' if a.key else '\nStopped. Run this again at any time. It continues where it left off.');return 1
 if __name__=='__main__':sys.exit(main())
